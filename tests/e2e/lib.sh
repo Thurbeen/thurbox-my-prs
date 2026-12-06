@@ -43,7 +43,18 @@ cp "$FAKES/xdg-open" "$FAKES/open"
 chmod +x "$FAKES"/*
 ln -s "$FLEET" "$FAKES/fleet"
 ln -s "$RUNTIME_MUX" "$FAKES/runtime-mux"
-export PATH="$FAKES:$PATH"
+for cli in ${MISSING:-}; do rm -f "$FAKES/$cli"; done
+TOOLS="$ROOT/tools"
+mkdir -p "$TOOLS"
+IFS=: read -ra DIRS <<<"$PATH"
+for dir in "${DIRS[@]}"; do
+  for tool in "$dir"/*; do
+    name="${tool##*/}"
+    case "$name" in gh | glab | xdg-open | open | wl-copy | xclip | xsel | pbcopy) continue ;; esac
+    [ -x "$tool" ] && [ ! -e "$TOOLS/$name" ] && ln -s "$tool" "$TOOLS/$name"
+  done
+done
+export PATH="$FAKES:$TOOLS"
 python3 "$HERE/tests/mock.py" "$FAKE_FORGE" "${SCENARIO:-full}"
 SCREEN=""
 

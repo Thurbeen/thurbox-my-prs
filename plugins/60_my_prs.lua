@@ -95,6 +95,16 @@ local function copy(pr)
   }
 end
 
+local function agent_for_new_session()
+  for _, session in ipairs(thurbox.sessions or {}) do
+    if session.id == store.selected and session.agent and session.agent ~= "" then
+      return session.agent
+    end
+  end
+  local first = (thurbox.agents or {})[1]
+  return first and first.name or nil
+end
+
 local function start_session(pr)
   if not pr then
     return
@@ -107,6 +117,7 @@ local function start_session(pr)
     return
   end
   command("create", {
+    agent = agent_for_new_session(),
     repo = pr.path,
     branch = pr.branch,
     worktree = true,

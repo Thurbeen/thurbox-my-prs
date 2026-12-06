@@ -10,8 +10,8 @@ local RULE_TINT = 0.45
 local CHIP_TINT = 0.22
 local HOVER_TINT = 0.5
 local WIDE = 100
-local MEDIUM = 70
-local NARROW = 46
+local MEDIUM = 56
+local NARROW = 40
 
 local function tint(colour, amount, fallback)
   return theme.tint and theme.tint(colour, amount) or fallback
@@ -83,9 +83,12 @@ local function review_chip(pr, compact)
   return chip(label, c)
 end
 
-local function ci_glyph(pr)
+local function ci_glyph(pr, hovered)
   local c = CI[pr.ci] or CI.none
-  return { text = " " .. c[1] .. " ", style = { fg = colour(c[2]), bold = true } }
+  return {
+    { text = hovered and "▎" or " ", style = { fg = theme.accent_bright or theme.accent } },
+    { text = c[1] .. " ", style = { fg = colour(c[2]), bold = true } },
+  }
 end
 
 local function fit(text, cols)
@@ -110,7 +113,9 @@ function M.row(pr, width, opts)
   if opts.bar then
     spans[#spans + 1] = { text = "▍", style = { fg = tones()[model.state(pr)] } }
   end
-  spans[#spans + 1] = ci_glyph(pr)
+  for _, span in ipairs(ci_glyph(pr, opts.hovered and not opts.selected)) do
+    spans[#spans + 1] = span
+  end
   spans[#spans + 1] = review_chip(pr, fit_to == "narrow" or fit_to == "tiny")
   spans[#spans + 1] = { text = " " }
   local age = model.age(pr.created, opts.now)
@@ -124,7 +129,8 @@ function M.row(pr, width, opts)
   if pr.conflict and fit_to ~= "tiny" and not (fit_to == "wide" and reason == "merge conflict") then
     right[#right + 1] = { text = " ⚠ ", style = { fg = theme.bad, bold = true } }
   end
-  right[#right + 1] = { text = widgets.pad(age, 3, "right") .. " ", style = { fg = theme.muted } }
+  right[#right + 1] =
+    { text = " " .. widgets.pad(age, 3, "right") .. " ", style = { fg = theme.muted } }
   if not opts.no_repo and fit_to ~= "narrow" and fit_to ~= "tiny" then
     local repo = fit_to == "wide" and pr.repo or model.short_repo(pr.repo)
     local cols = fit_to == "wide" and 22 or 14
@@ -152,16 +158,19 @@ local function row_style(pr, selected)
   if selected then
     return { bg = theme.role("selection_bg"), bold = true }
   end
-  if hover.id(pr.id) then
-    local bg = tint(theme.role("selection_bg"), HOVER_TINT, nil)
-    return bg and { bg = bg } or hover.row_style()
-  end
-  return nil
+  local bg = hover.id(pr.id) and tint(theme.role("selection_bg"), HOVER_TINT, nil)
+  return bg and { bg = bg } or nil
 end
 
 local function row_node(pr, width, view, opts)
   local selected = pr.id == view.selected_id
-  local o = { now = view.now, selected = selected, no_repo = opts.no_repo, bar = opts.bar }
+  local o = {
+    now = view.now,
+    selected = selected,
+    hovered = hover.id(pr.id),
+    no_repo = opts.no_repo,
+    bar = opts.bar,
+  }
   return line(M.row(pr, width, o), {
     id = pr.id,
     role = "row",
@@ -180,7 +189,7 @@ local function summary(view, width)
     { "waiting", c.waiting, "waiting", "◌" },
     { "draft", c.draft, "drafts", "✎" },
   }
-  local long = width >= MEDIUM
+  local long = width >= 76
   for _, p in ipairs(parts) do
     if long then
       spans[#spans + 1] = { text = "● ", style = { fg = t[p[1]] } }
@@ -249,21 +258,22 @@ function M.forge_spans(forge)
   }
 end
 
-local function forges_line(view, width)
-  local spans = { { text = " " } }
-  for i, forge in ipairs(view.forges or {}) do
+local function forge_lines(view, width)
+  local lines = { { { text = " " } } }
+  for _, forge in ipairs(view.forges or {}) do
     local piece = M.forge_spans(forge)
-    if i > 1 then
-      piece = { { text = "   " }, table.unpack(piece) }
+    local current = lines[#lines]
+    if #current > 1 and width_of(current) + 3 + width_of(piece) > width then
+      current = { { text = " " } }
+      lines[#lines + 1] = current
+    elseif #current > 1 then
+      current[#current + 1] = { text = "   " }
     end
-    if width_of(spans) + width_of(piece) > width then
-      break
-    end
-    for _, s in ipairs(piece) do
-      spans[#spans + 1] = s
+    for _, span in ipairs(piece) do
+      current[#current + 1] = span
     end
   end
-  return spans
+  return lines
 end
 
 local function detail(view, width)
@@ -446,9 +456,18 @@ local function table_view(view, width, height)
       return nil
     end,
     row = function(item, selected)
-      return M.row(item, width, { now = view.now, selected = selected, bar = true })
+      return M.row(
+        item,
+        width,
+        { now = view.now, selected = selected, hovered = hover.id(item.id), bar = true }
+      )
     end,
   })
+  for _, child in ipairs(list.children) do
+    if child.id and child.id ~= view.selected_id and hover.id(child.id) then
+      child.style = row_style({ id = child.id }, false)
+    end
+  end
   children[#children + 1] = list
   return children, list.above or 0, list.below or 0
 end
@@ -515,10 +534,13 @@ function M.pane(view, ctx)
     add(centred("GitHub through gh · GitLab through glab", width))
   else
     add(summary(view, width))
-    add(forges_line(view, width))
+    local forges = forge_lines(view, width)
+    for _, spans in ipairs(forges) do
+      add(spans)
+    end
     add({})
     local detail_lines = (height >= 14 and #view.prs > 0) and 3 or 0
-    local room = height - 3 - detail_lines
+    local room = height - 2 - #forges - detail_lines
     if #view.prs == 0 then
       add({})
       add(centred("✓  No open pull requests or merge requests", width, theme.ok))

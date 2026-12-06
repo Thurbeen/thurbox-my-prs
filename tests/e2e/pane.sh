@@ -47,7 +47,9 @@ shot 03-cards-state
 
 log "the mouse: hover lights a row, a click selects it, the wheel moves the selection"
 point '#231'
-sleep 0.4
+wait_for '▎✓ +✓ approved +platform/infra +#231' "hover does not mark the row under the pointer" 50
+never '▎✗ +– +acme/api +#412' "the selected row wears the hover mark"
+shot 03b-hover
 click '#1873'
 wait_for 'changes requested · opened 2d ago · dark-billing' "a click on #1873 did not select it" 50
 wheel '#1873' 65
@@ -75,7 +77,10 @@ send s
 wait_for 'no local clone of acme/web' "s on a repository with no clone did not say so" 75
 click '#412'
 send s
-wait_for 'api-412' "s did not start a session named api-412" 150
+for _ in $(seq 75); do "$FLEET" get task api-412 >/dev/null 2>&1 && break; sleep 0.2; done
+"$FLEET" get task api-412 >"$ROOT/api-412.json" 2>&1 || die "s did not create the Task api-412: $(capture | tail -3)"
+grep -q 'fix-webhook-drift' "$ROOT/api-412.json" || die "api-412 is not on the PR's branch: $(cat "$ROOT/api-412.json")"
+never 'could not create' "thurbox refused the session"
 
 log "g groups by repository, v shows the list"
 send F3
