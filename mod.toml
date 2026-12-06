@@ -1,0 +1,9 @@
+name = "my-prs"
+description = "The open pull requests and merge requests you authored, on every GitHub and GitLab host gh and glab are logged into"
+version = "v0.1.0"
+requires_thurbox = ">=3.40.0"
+pane = { source = "plugins/60_my_prs.lua", path = "mods/60_my_prs.lua" }
+
+[gallery]
+media = "media/after-cards.png"
+media_alt = "My PRs: open pull requests grouped into cards by what they wait on, with CI and review chips and relative ages"
