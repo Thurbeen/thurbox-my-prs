@@ -290,7 +290,6 @@ return {
       count = m and #m.flat or 0,
       selected = (cursor():item() or {}).url,
       run = (held.key and ((thurbox.runs or {})[held.key] or {}).state) or "none",
-      key = held.key or "none",
     }
   end,
   keys = {
