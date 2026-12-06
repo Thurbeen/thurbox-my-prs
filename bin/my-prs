@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+TIMEOUT = 45
+PAGE = 100
+
+GITHUB_QUERY = """query {
+  viewer { login }
+  search(query: "is:pr is:open author:@me archived:false sort:updated-desc", type: ISSUE, first: %d) {
+    nodes { ... on PullRequest {
+      number title url isDraft createdAt updatedAt headRefName reviewDecision mergeable
+      repository { nameWithOwner }
+      commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
+    } }
+  }
+}""" % PAGE
+
+GITLAB_QUERY = """query {
+  currentUser {
+    username
+    authoredMergeRequests(state: opened, first: %d, sort: UPDATED_DESC) {
+      nodes {
+        iid title webUrl draft createdAt updatedAt sourceBranch approved detailedMergeStatus conflicts
+        project { fullPath }
+        headPipeline { status }
+      }
+    }
+  }
+}""" % PAGE
+
+GITHUB_CI = {"SUCCESS": "pass", "FAILURE": "fail", "ERROR": "fail", "PENDING": "pending", "EXPECTED": "pending"}
+GITHUB_REVIEW = {"APPROVED": "approved", "CHANGES_REQUESTED": "changes", "REVIEW_REQUIRED": "required"}
+GITLAB_CI = {
+    "SUCCESS": "pass",
+    "FAILED": "fail",
+    "RUNNING": "pending",
+    "PENDING": "pending",
+    "CREATED": "pending",
+    "PREPARING": "pending",
+    "WAITING_FOR_RESOURCE": "pending",
+    "SCHEDULED": "pending",
+    "MANUAL": "pending",
+}
+CLIPBOARDS = [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"], ["pbcopy"], ["clip.exe"]]
+
+
+def cache_file():
+    base = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "thurbox-my-prs", "list.tsv")
+
+
+def clean(value):
+    return re.sub(r"\s+", " ", str(value if value is not None else "")).strip()
+
+
+def line(*fields):
+    return "\t".join(clean(f) for f in fields)
+
+
+def call(argv):
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, "timed out"
+    if done.returncode != 0:
+        return None, clean(done.stderr or done.stdout)[:200] or f"exit {done.returncode}"
+    return done.stdout, None
+
+
+def parse_json(text):
+    try:
+        return json.loads(text), None
+    except (TypeError, ValueError):
+        return None, "unreadable answer"
+
+
+def github_hosts():
+    out, err = call(["gh", "auth", "status", "--json", "hosts"])
+    data, _ = parse_json(out)
+    if not isinstance(data, dict):
+        return None, err or "unreadable gh auth status"
+    hosts = []
+    for host, accounts in (data.get("hosts") or {}).items():
+        active = [a for a in accounts if a.get("active")] or accounts
+        account = active[0] if active else {}
+        hosts.append((host, account.get("state") == "success", account.get("error") or ""))
+    return hosts, None
+
+
+def gitlab_hosts():
+    out, err = call(["glab", "auth", "status", "--all", "--output", "json"])
+    data, _ = parse_json(out)
+    if not isinstance(data, dict):
+        return None, err or "unreadable glab auth status"
+    hosts = []
+    for entry in data.get("hosts") or []:
+        failed = entry.get("error") or entry.get("state") in ("error", "failed")
+        hosts.append((entry.get("host", "-"), not failed, entry.get("error") or ""))
+    return hosts, None
+
+
+def ask(cli, host, query):
+    out, err = call([cli, "api", "--hostname", host, "graphql", "-f", "query=" + query])
+    if err:
+        return None, err
+    data, err = parse_json(out)
+    if err or not isinstance(data, dict) or data.get("errors"):
+        return None, err or clean((data.get("errors") or [{}])[0].get("message")) or "graphql error"
+    return data.get("data") or {}, None
+
+
+def github_rows(host, data):
+    login = (data.get("viewer") or {}).get("login", "")
+    rows = []
+    for pr in (data.get("search") or {}).get("nodes") or []:
+        if not pr:
+            continue
+        commit = (((pr.get("commits") or {}).get("nodes") or [{}])[-1] or {}).get("commit") or {}
+        rollup = (commit.get("statusCheckRollup") or {}).get("state")
+        rows.append(
+            (
+                "github",
+                host,
+                (pr.get("repository") or {}).get("nameWithOwner", ""),
+                pr.get("number"),
+                pr.get("title"),
+                pr.get("url"),
+                "1" if pr.get("isDraft") else "0",
+                GITHUB_CI.get(rollup, "none"),
+                GITHUB_REVIEW.get(pr.get("reviewDecision"), "none"),
+                "1" if pr.get("mergeable") == "CONFLICTING" else "0",
+                pr.get("createdAt"),
+                pr.get("updatedAt"),
+                pr.get("headRefName"),
+            )
+        )
+    return login, rows
+
+
+def gitlab_review(mr):
+    if mr.get("detailedMergeStatus") == "REQUESTED_CHANGES":
+        return "changes"
+    if mr.get("approved"):
+        return "approved"
+    if mr.get("detailedMergeStatus") == "NOT_APPROVED":
+        return "required"
+    return "none"
+
+
+def gitlab_rows(host, data):
+    user = data.get("currentUser") or {}
+    rows = []
+    for mr in (user.get("authoredMergeRequests") or {}).get("nodes") or []:
+        rows.append(
+            (
+                "gitlab",
+                host,
+                (mr.get("project") or {}).get("fullPath", ""),
+                mr.get("iid"),
+                mr.get("title"),
+                mr.get("webUrl"),
+                "1" if mr.get("draft") else "0",
+                GITLAB_CI.get((mr.get("headPipeline") or {}).get("status"), "none"),
+                gitlab_review(mr),
+                "1" if mr.get("conflicts") else "0",
+                mr.get("createdAt"),
+                mr.get("updatedAt"),
+                mr.get("sourceBranch"),
+            )
+        )
+    return user.get("username", ""), rows
+
+
+FORGES = [
+    ("github", "gh", github_hosts, GITHUB_QUERY, github_rows),
+    ("gitlab", "glab", gitlab_hosts, GITLAB_QUERY, gitlab_rows),
+]
+
+
+def remote_key(url):
+    match = re.match(r"^(?:[a-z+]+://)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[:/](.+?)(?:\.git)?/?$", url.strip())
+    return (match.group(1).lower(), match.group(2).lower()) if match else None
+
+
+def clones(paths):
+    found = {}
+    for path in paths:
+        out, err = call(["git", "-C", path, "config", "--get", "remote.origin.url"])
+        key = not err and remote_key(out)
+        if key and key not in found:
+            found[key] = path
+    return found
+
+
+def list_all(paths):
+    local = clones(paths)
+    out = []
+    for kind, cli, hosts_of, query, rows_of in FORGES:
+        if not shutil.which(cli):
+            out.append(line("forge", kind, "-", "missing", "", f"{cli} is not installed"))
+            continue
+        hosts, err = hosts_of()
+        if hosts is None:
+            out.append(line("forge", kind, "-", "error", "", err))
+            continue
+        if not hosts:
+            out.append(line("forge", kind, "-", "logged-out", "", f"{cli} auth login"))
+            continue
+        for host, logged_in, why in hosts:
+            if not logged_in:
+                out.append(line("forge", kind, host, "logged-out", "", why or f"{cli} auth login"))
+                continue
+            data, err = ask(cli, host, query)
+            if err:
+                out.append(line("forge", kind, host, "error", "", err))
+                continue
+            login, rows = rows_of(host, data)
+            out.append(line("forge", kind, host, "ok", login, ""))
+            for row in rows:
+                path = local.get((host.lower(), str(row[2]).lower()), "")
+                out.append(line("pr", *row, path))
+    stamp = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat()
+    out.append(line("fetched", stamp.replace("+00:00", "Z")))
+    return "\n".join(out) + "\n"
+
+
+def write_cache(text):
+    path = cache_file()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        f.write(text)
+    os.replace(path + ".tmp", path)
+
+
+def copy(url):
+    for argv in CLIPBOARDS:
+        if shutil.which(argv[0]):
+            done = subprocess.run(argv, input=url, text=True, capture_output=True, timeout=10)
+            if done.returncode == 0:
+                return "ok\tcopied\n", 0
+    return "error\tno clipboard tool: install wl-copy, xclip or xsel\n", 1
+
+
+def main(argv):
+    verb = argv[0] if argv else ""
+    if verb == "list" and "--cached" in argv:
+        path = cache_file()
+        sys.stdout.write(open(path).read() if os.path.exists(path) else "")
+        return 0
+    if verb == "list":
+        paths = argv[argv.index("--") + 1 :] if "--" in argv else []
+        text = list_all(paths)
+        write_cache(text)
+        sys.stdout.write(text)
+        return 0
+    if verb == "copy" and len(argv) == 2:
+        text, code = copy(argv[1])
+        sys.stdout.write(text)
+        return code
+    sys.stdout.write("error\tusage: my-prs list [--cached] [-- <repo path>...] | copy <url>\n")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
