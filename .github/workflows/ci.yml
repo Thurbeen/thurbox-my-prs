@@ -29,6 +29,7 @@ jobs:
           tool: selene,stylua
       - name: The sandbox contract matches the pinned tag
         run: diff -u .thurbox/thurbox.yml thurbox.yml
+      - run: tests/no-media.sh
       - run: selene .
       - run: stylua --check .
 

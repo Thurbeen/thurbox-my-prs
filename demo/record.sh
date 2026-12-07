@@ -2,7 +2,8 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="${1:-$REPO/media}"
+OUT="${1:-$REPO/dist/media}"
+export THEME=doom
 for tool in agg magick python3; do
   command -v "$tool" >/dev/null || { echo "missing: $tool" >&2; exit 2; }
 done
@@ -41,4 +42,6 @@ for state in empty logged-out; do
   CAST_COLS=160 render "$FRAMES/states/$state.ans" "$OUT/state-$state.png"
 done
 CAST_COLS=150 render "$FRAMES/states/narrow.ans" "$OUT/state-narrow.png"
+magick -delay 220 -loop 0 "$OUT/after-list.png" "$OUT/after-hover.png" "$OUT/after-cards.png" \
+  "$OUT/after-by-repo.png" "$OUT/state-narrow.png" -layers Optimize "$OUT/demo.gif"
 echo "wrote $OUT"

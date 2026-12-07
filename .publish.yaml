@@ -11,6 +11,7 @@ review:
 gate:
   - name: lint
     run:
+      - tests/no-media.sh
       - selene .
       - stylua --check .
     fix: stylua .

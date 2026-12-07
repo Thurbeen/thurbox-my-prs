@@ -20,11 +20,16 @@ thurbox-my-prs is a thurbox interface pane (Lua) and a helper
 - The mod stands alone: it names, reads and writes for no other mod.
 - Tests and captures use mock data and fake `gh`/`glab`; never a real login.
   The e2e PATH holds no real `gh` or `glab`.
+- No picture, recording or other review capture is committed. Demo media are
+  release assets, recorded by `demo/record.sh` with the Doom theme, and the
+  README and `mod.toml` link to their release URLs. Review captures go on the
+  PR or stay private. `tests/no-media.sh` fails on a committed one.
 
 ## Tests
 
 | Command | Proves |
 | --- | --- |
+| `tests/no-media.sh` | No media file is committed |
 | `selene . && stylua --check .` | The Lua is sound and stays in the sandbox |
 | `tests/run.sh` | The model under Lua 5.4; the helper against fakes |
 | `tests/e2e/pane.sh` | The pane in a real thurbox |
