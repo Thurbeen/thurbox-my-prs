@@ -34,18 +34,22 @@ never 'My PRs' "the column is open before F3"
 send F3
 wait_for 'My PRs' "F3 did not show the pane"
 wait_for 'Sessions.*[╮┓┐][┏╭┌].*My PRs' "the PRs column is not right of the sessions and agent panes"
-wait_for '✗3 ✓2 ◌2 ✎2' "the summary does not count each state" 150
+wait_for '✗5 ✓3 ◌3 ✎3' "the summary does not count each state" 150
 wait_for '● github.com mock-user' "the forge line does not show github.com"
 wait_for '● gitlab.example.com mock-user' "the forge line does not show the GitLab host"
+wait_for '● dev.azure.com Mock User' "the forge line does not show Azure DevOps"
 wait_for ' CI +REPO +# +TITLE' "no list header"
-wait_for '─ NEEDS YOU · 3 ─' "no needs-you rule"
+wait_for '─ NEEDS YOU · 5 ─' "no needs-you rule"
 thin_and_whole 40 56
-wait_for '─ READY TO MERGE · 2 ─' "no ready rule"
-wait_for '─ WAITING ON REVIEW · 2 ─' "no waiting rule"
-wait_for '─ DRAFTS · 2 ─' "no drafts rule"
+wait_for '─ READY TO MERGE · 3 ─' "no ready rule"
+wait_for '─ WAITING ON REVIEW · 3 ─' "no waiting rule"
+wait_for '─ DRAFTS · 3 ─' "no drafts rule"
 wait_for '▍ ✗ +– +api +#412 +fix: retry the webho.* [0-9]+h' "the failing row lacks its CI glyph or age"
 wait_for '✓ ± +web +#1873' "the changes-requested row has no review glyph"
 wait_for '✓ ✓ +infra +#231' "the GitLab MR is not listed as approved"
+wait_for '✗ ◌ +ledger +#3107 +fix: round' "the Azure DevOps PR with a rejected policy is not listed as failing"
+wait_for '✓ ± +pipelines +#55 ' "the Azure DevOps PR waiting for its author has no review glyph"
+wait_for '✓ ✓ +app +#842 ' "the approved Azure DevOps PR is not ready"
 wait_for 'CI failing · no review · opened [0-9]+h ago' "the detail strip does not describe the selection"
 never 'mock@' "an address is on screen"
 shot 03-list
@@ -95,16 +99,16 @@ wait_for 'Sessions' "hiding the column took the sessions pane with it"
 send F3
 wait_for 'My PRs' "the column did not come back"
 send v
-wait_for '╭ NEEDS YOU · 3' "v did not show cards"
-wait_for '╭ DRAFTS · 2' "no drafts card"
+wait_for '╭ NEEDS YOU · 5' "v did not show cards"
+wait_for '╭ DRAFTS · 3' "no drafts card"
 shot 04-cards-state
 send g
 wait_for 'acme/api · 2' "g did not group by repository"
-wait_for 'platform/infra · 2' "no platform/infra card"
+wait_for 'fabrikam/Ops/pipelines · 2' "no card for the Azure DevOps repository"
 shot 05-cards-repo
 send g
 send v
-wait_for '─ NEEDS YOU · 3 ─' "v did not bring the list back"
+wait_for '─ NEEDS YOU · 5 ─' "v did not bring the list back"
 
 log "the palette offers its actions"
 send C-p

@@ -14,12 +14,13 @@ thurbox-my-prs is a thurbox interface pane (Lua) and a helper
 
 - The pane does no I/O of its own. It runs the helper through `run` and draws
   its tab-separated answer. `lib/model.lua` is pure and unit tested.
-- The helper only reads: `gh` and `glab` auth status and GraphQL queries, and
+- The helper only reads: `gh` and `glab` auth status and GraphQL queries,
+  `az account show` and Azure DevOps REST GETs through `az rest`, and
   `git config` of local clones. It writes only its cache under
   `$XDG_CACHE_HOME/thurbox-my-prs/`. It never reads or prints a token.
 - The mod stands alone: it names, reads and writes for no other mod.
-- Tests and captures use mock data and fake `gh`/`glab`; never a real login.
-  The e2e PATH holds no real `gh` or `glab`.
+- Tests and captures use mock data and fake `gh`/`glab`/`az`; never a real
+  login. The e2e PATH holds no real `gh`, `glab` or `az`.
 - No picture, recording or other review capture is committed. Demo media are
   release assets, recorded by `demo/record.sh` with the Doom theme, and the
   README and `mod.toml` link to their release URLs. Review captures go on the

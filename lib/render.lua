@@ -239,8 +239,9 @@ local function summary(view, width)
   return spans
 end
 
-local FORGE_NAME = { github = "GitHub", gitlab = "GitLab" }
-local FORGE_CLI = { github = "gh", gitlab = "glab" }
+local FORGE_NAME = { github = "GitHub", gitlab = "GitLab", azure = "Azure DevOps" }
+local FORGE_CLI = { github = "gh", gitlab = "glab", azure = "az" }
+local FORGE_LOGIN = { github = "gh auth login", gitlab = "glab auth login", azure = "az login" }
 
 function M.forge_spans(forge)
   local name = forge.host or FORGE_NAME[forge.kind] or forge.kind
@@ -254,14 +255,17 @@ function M.forge_spans(forge)
     return {
       { text = "○ ", style = { fg = theme.muted } },
       { text = FORGE_NAME[forge.kind] or forge.kind, style = { fg = theme.muted } },
-      { text = " · " .. FORGE_CLI[forge.kind] .. " not installed", style = { fg = theme.muted } },
+      {
+        text = " · " .. (FORGE_CLI[forge.kind] or forge.kind) .. " not installed",
+        style = { fg = theme.muted },
+      },
     }
   elseif forge.state == "logged-out" then
     return {
       { text = "○ ", style = { fg = theme.warn } },
       { text = name, style = { fg = theme.secondary } },
       {
-        text = " · logged out: " .. (FORGE_CLI[forge.kind] or "") .. " auth login",
+        text = " · logged out: " .. (FORGE_LOGIN[forge.kind] or "log in"),
         style = { fg = theme.warn },
       },
     }
@@ -596,7 +600,7 @@ function M.pane(view, ctx)
       )
     )
     add({})
-    add_all(centred("GitHub through gh · GitLab through glab", width))
+    add_all(centred("GitHub through gh · GitLab through glab · Azure DevOps through az", width))
   else
     add(summary(view, width))
     local forges = forge_lines(view, width)
