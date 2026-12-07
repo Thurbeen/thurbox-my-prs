@@ -62,6 +62,10 @@ GL_MRS = [
 
 AZ_USER = "00000000-0000-4000-8000-000000000001"
 AZ_ORGS = ["contoso", "fabrikam"]
+AZ_BUILD = "0609b952-1397-4640-95ec-e00a01b2c241"
+AZ_STATUS = "cbdc66da-9728-4af8-aada-9a5a32e4a226"
+AZ_REVIEWERS = "fa4e907d-c16b-4a4c-9dfa-4906e5d171dd"
+AZ_COMMENTS = "c6a1889d-b943-4856-b76f-9e46bb6b0df2"
 
 
 def az_pr(org, project, repo, number, title, created, policy=(), votes=(), draft=False, conflict=False, branch="feat"):
@@ -81,11 +85,11 @@ def az_pr(org, project, repo, number, title, created, policy=(), votes=(), draft
 
 
 AZ_PRS = [
-    az_pr("contoso", "Payments", "ledger", 3107, "fix: round the ledger totals before export", ago(hours=7), ["rejected", "approved"], [(0, True)], branch="ledger-rounding"),
-    az_pr("contoso", "Mobile App", "app", 842, "feat: offline mode for the receipt list", ago(days=1, hours=5), ["approved"], [(10, True), (0, False)], branch="offline-receipts"),
-    az_pr("fabrikam", "Ops", "pipelines", 57, "chore: cache the build agents' tool directory", ago(hours=3), ["running", "approved"], [(0, True)], branch="agent-cache"),
+    az_pr("contoso", "Payments", "ledger", 3107, "fix: round the ledger totals before export", ago(hours=7), [(AZ_BUILD, "rejected"), (AZ_REVIEWERS, "queued")], [(0, True)], branch="ledger-rounding"),
+    az_pr("contoso", "Mobile App", "app", 842, "feat: offline mode for the receipt list", ago(days=1, hours=5), [(AZ_BUILD, "approved"), (AZ_STATUS, "approved")], [(10, True), (0, False)], branch="offline-receipts"),
+    az_pr("fabrikam", "Ops", "pipelines", 57, "chore: cache the build agents' tool directory", ago(hours=3), [(AZ_BUILD, "running"), (AZ_COMMENTS, "rejected")], [(10, False), (0, True)], branch="agent-cache"),
     az_pr("contoso", "Payments", "ledger", 3099, "feat: multi-currency settlement", ago(days=4), [], [], draft=True, branch="multi-currency"),
-    az_pr("fabrikam", "Ops", "pipelines", 55, "fix: retry the artifact upload", ago(days=2), ["approved"], [(-5, True)], conflict=True, branch="upload-retry"),
+    az_pr("fabrikam", "Ops", "pipelines", 55, "fix: retry the artifact upload", ago(days=2), [(AZ_BUILD, "approved"), (AZ_REVIEWERS, "rejected")], [(-5, True)], conflict=True, branch="upload-retry"),
 ]
 
 
@@ -103,7 +107,7 @@ def az_fixtures(root, prs, logged_in=True, extension=True):
         write(root, f"az-{org}-prs.json", {"count": len(mine), "value": mine})
         for pr in prs:
             if pr["_org"] == org:
-                value = [{"status": status} for status in pr["_policy"]]
+                value = [{"status": status, "configuration": {"type": {"id": kind}}} for kind, status in pr["_policy"]]
                 write(root, f"az-{org}-policy-{pr['pullRequestId']}.json", {"count": len(value), "value": value})
 
 

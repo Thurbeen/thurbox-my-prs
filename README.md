@@ -85,8 +85,13 @@ A row's group comes from its state, in this order:
 | Drafts | A draft, whatever its CI says |
 
 On Azure DevOps a reviewer's vote of *rejected* or *waiting for author* counts
-as changes requested. *Approved* or *approved with suggestions* counts as
-approved. A required reviewer who has not voted counts as review required.
+as changes requested. A required reviewer who has not voted counts as review
+required, whatever the others voted. Otherwise *approved* or *approved with
+suggestions* counts as approved. The CI column reads only the Build and Status
+branch policies. Reviewer, comment and work item policies show in the review
+column or not at all. When the policy answer cannot be read, CI reads as
+pending. Azure DevOps gives no update time, so an Azure row's updated time is
+its creation time.
 
 `s` looks for a repository thurbox knows whose `origin` is the PR's
 repository: first the repositories thurbox remembers, then each session's
@@ -145,13 +150,13 @@ writes nothing for them.
 | GitHub PRs | `gh api --hostname <host> graphql`, the search above | `viewer.login`; per PR `number`, `title`, `url`, `isDraft`, `createdAt`, `updatedAt`, `headRefName`, `reviewDecision`, `mergeable`, `repository.nameWithOwner`, the last commit's `statusCheckRollup.state` |
 | GitLab hosts | `glab auth status --all --output json` | `{ hosts = { { host, state, error? } } }` |
 | GitLab MRs | `glab api --hostname <host> graphql`, the query above | `currentUser.username`; per MR `iid`, `title`, `webUrl`, `draft`, `createdAt`, `updatedAt`, `sourceBranch`, `approved`, `detailedMergeStatus`, `conflicts`, `project.fullPath`, `headPipeline.status` |
-| Azure DevOps login | `az account show --output json` | exit status only: 0 is logged in |
+| Azure DevOps login | `az account show --output json` | exit status only: 0 is logged in; an `AADSTS` or `az login` error from the next call also reads as logged out |
 | Azure DevOps profile | `az rest --method get --resource 499b84ac-1321-427f-aa17-267ca6975798 --url https://app.vssps.visualstudio.com/_apis/profile/profiles/me?api-version=7.1` | `id`, `displayName` |
 | Azure DevOps organizations | the same `az rest`, `--url https://app.vssps.visualstudio.com/_apis/accounts?memberId=<profile id>&api-version=7.1` | `value[].accountName` |
 | Azure DevOps identity | the same `az rest`, `--url https://dev.azure.com/<org>/_apis/connectionData`, once per organization | `authenticatedUser.id` |
 | Azure DevOps PRs | the same `az rest`, `--url https://dev.azure.com/<org>/_apis/git/pullrequests?searchCriteria.creatorId=<id>&searchCriteria.status=active&$top=100&api-version=7.1` | per PR `pullRequestId`, `title`, `isDraft`, `creationDate`, `sourceRefName`, `mergeStatus`, `reviewers[].vote`, `reviewers[].isRequired`, `repository.name`, `repository.project.id`, `repository.project.name` |
-| Azure DevOps checks | the same `az rest`, `--url https://dev.azure.com/<org>/<project id>/_apis/policy/evaluations?artifactId=vstfs:///CodeReview/CodeReviewId/<project id>/<PR id>&api-version=7.1-preview.1`, per PR | `value[].status`: `rejected` or `broken` is failing, `queued` or `running` is pending, `approved` is passing |
-| Local clones | `git -C <path> config --get remote.origin.url` | a remote URL, matched as `host` and `owner/repo`; an Azure DevOps remote (`dev.azure.com/<org>/<project>/_git/<repo>` or `ssh.dev.azure.com:v3/<org>/<project>/<repo>`) as `dev.azure.com` and `<org>/<project>/<repo>` |
+| Azure DevOps checks | the same `az rest`, `--url https://dev.azure.com/<org>/<project id>/_apis/policy/evaluations?artifactId=vstfs:///CodeReview/CodeReviewId/<project id>/<PR id>&api-version=7.1-preview.1`, per PR | `value[].status` of the evaluations whose `configuration.type.id` is Build (`0609b952-1397-4640-95ec-e00a01b2c241`) or Status (`cbdc66da-9728-4af8-aada-9a5a32e4a226`): `rejected` or `broken` is failing, `queued` or `running` is pending, `approved` is passing; an unreadable answer is pending |
+| Local clones | `git -C <path> config --get remote.origin.url` | a remote URL, matched as `host` and `owner/repo`; an Azure DevOps remote (`dev.azure.com/<org>/<project>/_git/<repo>` or `ssh.dev.azure.com:v3/<org>/<project>/<repo>`, and the older `<org>.visualstudio.com` and `vs-ssh.visualstudio.com` forms) as `dev.azure.com` and `<org>/<project>/<repo>` |
 | thurbox | `thurbox.repos[i].path`, `thurbox.sessions[i].cwd`, `.id`, `.agent`, `thurbox.agents[1].name`, `store.selected`, `thurbox.ui_dir`, `thurbox.taken_at_ms`, `thurbox.hover.id` | thurbox API 6 |
 
 ### Exposes
@@ -167,7 +172,7 @@ writes nothing for them.
 | Pane actions | `myprs.next`, `myprs.previous`, `myprs.group`, `myprs.look` | no arguments |
 | UI state | `thurbox-cli ui state`, mod `myprs` | `{ group = "state"\|"repo", look = "cards"\|"table", count = <rows>, selected = <url>, run = "pending"\|"done"\|"failed"\|"none" }` |
 | Cache | `$XDG_CACHE_HOME/thurbox-my-prs/list.tsv` | the last `list` answer, below |
-| Azure DevOps ids | `$XDG_CACHE_HOME/thurbox-my-prs/azure-ids.json` | `{ "<org>": "<your identity id>" }` |
+| Azure DevOps ids | `$XDG_CACHE_HOME/thurbox-my-prs/azure-ids.json` | `{ "<profile id>": { "<org>": "<your identity id>" } }`, for the account `az login` holds; another account starts afresh |
 | CLI | `bin/my-prs list [--cached] [-- <repo path>...]`, `bin/my-prs copy <url>` | tab-separated lines, below |
 
 `list` prints one line per record, fields separated by tabs:

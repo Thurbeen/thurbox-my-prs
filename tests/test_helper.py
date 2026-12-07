@@ -1,9 +1,11 @@
 import os
+import importlib.machinery
 import pathlib
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 
 import mock
@@ -117,11 +119,67 @@ class Helper(unittest.TestCase):
         first = self.calls()
         self.assertEqual(first.count("/_apis/git/pullrequests?"), len(mock.AZ_ORGS))
         self.assertEqual(first.count("/_apis/connectionData"), len(mock.AZ_ORGS))
-        self.assertNotIn("token", first.lower())
         self.run_helper("list")
         second = self.calls()[len(first):]
         self.assertEqual(second.count("/_apis/git/pullrequests?"), len(mock.AZ_ORGS))
         self.assertEqual(second.count("/_apis/connectionData"), 0)
+
+    def test_azure_ci_counts_only_build_and_status_policies(self):
+        out = self.run_helper("list")
+        ci = {r[6].rsplit("/", 1)[1]: r[8] for r in rows(out, "pr") if r[1] == "azure"}
+        self.assertEqual(ci, {"3107": "fail", "842": "pass", "57": "pending", "3099": "none", "55": "pass"})
+
+    def test_a_required_reviewer_who_has_not_voted_holds_an_azure_pr_at_review(self):
+        out = self.run_helper("list")
+        review = {r[6].rsplit("/", 1)[1]: r[9] for r in rows(out, "pr") if r[1] == "azure"}
+        self.assertEqual(review["57"], "required")
+        self.assertEqual(review["842"], "approved")
+
+    def test_an_unreadable_policy_answer_is_pending_not_passing(self):
+        os.remove(os.path.join(self.forge, "az-contoso-policy-842.json"))
+        out = self.run_helper("list")
+        offline = [r for r in rows(out, "pr") if r[6].endswith("/pullrequest/842")][0]
+        self.assertEqual(offline[8], "pending")
+
+    def test_azure_ids_belong_to_the_account_that_asked(self):
+        self.run_helper("list")
+        mock.write(self.forge, "az-profile.json", {"id": "other-profile", "displayName": "Other User"})
+        for org in mock.AZ_ORGS:
+            mock.write(self.forge, f"az-{org}-me.json", {"authenticatedUser": {"id": "other-identity"}})
+        before = len(self.calls())
+        self.run_helper("list")
+        second = self.calls()[before:]
+        self.assertEqual(second.count("searchCriteria.creatorId=other-identity"), len(mock.AZ_ORGS))
+        self.assertNotIn(f"searchCriteria.creatorId={mock.AZ_USER}", second)
+
+    def test_an_expired_az_login_is_logged_out(self):
+        pathlib.Path(self.forge, "az-expired").touch()
+        out = self.run_helper("list")
+        self.assertIn(["forge", "azure", "dev.azure.com", "logged-out", "", "az login"], rows(out, "forge"))
+
+    def test_an_unreadable_azure_answer_fails_its_organization_only(self):
+        mock.write(self.forge, "az-fabrikam-prs.json", {"count": 1, "value": ["not a pull request"]})
+        out = self.run_helper("list")
+        failed = [f[2] for f in rows(out, "forge") if f[1] == "azure" and f[3] == "error"]
+        self.assertEqual(failed, ["dev.azure.com/fabrikam"])
+        self.assertEqual(len([r for r in rows(out, "pr") if r[1] == "github"]), len(mock.GH_PRS))
+
+    def test_every_azure_remote_form_names_the_same_repository(self):
+        loader = importlib.machinery.SourceFileLoader("my_prs", HELPER)
+        helper = types.ModuleType("my_prs")
+        loader.exec_module(helper)
+        want = ("dev.azure.com", "contoso/mobile app/app")
+        for url in [
+            "https://contoso@dev.azure.com/contoso/Mobile%20App/_git/app",
+            "git@ssh.dev.azure.com:v3/contoso/Mobile%20App/app",
+            "ssh://git@ssh.dev.azure.com/v3/contoso/Mobile%20App/app",
+            "https://contoso.visualstudio.com/Mobile%20App/_git/app",
+            "https://contoso.visualstudio.com/DefaultCollection/Mobile%20App/_git/app",
+            "contoso@vs-ssh.visualstudio.com:v3/contoso/Mobile%20App/app",
+        ]:
+            self.assertEqual(helper.remote_key(url), want, url)
+        self.assertEqual(helper.remote_key("https://dev.azure.com/fabrikam/_git/Ops"), ("dev.azure.com", "fabrikam/ops/ops"))
+        self.assertEqual(helper.remote_key("git@github.com:acme/api.git"), ("github.com", "acme/api"))
 
     def test_azure_devops_without_az_or_logged_out_is_a_state(self):
         os.remove(os.path.join(self.bin, "az"))

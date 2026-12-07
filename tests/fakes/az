@@ -26,6 +26,9 @@ if args[:2] == ["account", "show"]:
         sys.stderr.write("ERROR: Please run 'az login' to setup account.\n")
         sys.exit(1)
     answer("az-account.json")
+elif args[:1] == ["rest"] and os.path.exists(os.path.join(root, "az-expired")):
+    sys.stderr.write("ERROR: AADSTS700082: The refresh token has expired. Please run 'az login' to setup account.\n")
+    sys.exit(1)
 elif args[:1] == ["rest"]:
     if option("--resource") != "499b84ac-1321-427f-aa17-267ca6975798":
         sys.stderr.write("ERROR: fake az: wrong resource\n")
@@ -40,8 +43,9 @@ elif args[:1] == ["rest"]:
     elif m := re.match(r"https://dev\.azure\.com/([^/]+)/_apis/git/pullrequests\?", url):
         assert "searchCriteria.status=active" in url and "searchCriteria.creatorId=" in url, url
         answer(f"az-{m.group(1)}-prs.json")
-    elif m := re.match(r"https://dev\.azure\.com/([^/]+)/[^/]+/_apis/policy/evaluations\?artifactId=.*CodeReviewId%2F[^%]+%2F(\d+)", url):
-        answer(f"az-{m.group(1)}-policy-{m.group(2)}.json")
+    elif m := re.match(r"https://dev\.azure\.com/([^/]+)/([^/]+)/_apis/policy/evaluations\?artifactId=vstfs%3A%2F%2F%2FCodeReview%2FCodeReviewId%2F([^%]+)%2F(\d+)&", url):
+        assert m.group(2) == m.group(3) and m.group(2).endswith("-id"), url
+        answer(f"az-{m.group(1)}-policy-{m.group(4)}.json")
     else:
         sys.stderr.write(f"ERROR: fake az: unexpected url {url}\n")
         sys.exit(2)

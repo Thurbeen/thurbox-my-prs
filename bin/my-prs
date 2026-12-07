@@ -51,6 +51,7 @@ GITLAB_CI = {
 }
 AZURE_RESOURCE = "499b84ac-1321-427f-aa17-267ca6975798"
 AZURE_VSSPS = "https://app.vssps.visualstudio.com/_apis"
+AZURE_CHECKS = {"0609b952-1397-4640-95ec-e00a01b2c241", "cbdc66da-9728-4af8-aada-9a5a32e4a226"}
 AZURE_FAILED = {"rejected", "broken"}
 AZURE_RUNNING = {"queued", "running"}
 WORKERS = 8
@@ -208,10 +209,15 @@ def remote_key(url):
     if not match:
         return None
     host, path = match.group(1).lower(), urllib.parse.unquote(match.group(2)).lower()
-    if host == "ssh.dev.azure.com":
+    if host in ("ssh.dev.azure.com", "vs-ssh.visualstudio.com"):
         host, path = "dev.azure.com", re.sub(r"^v3/", "", path)
+    elif host.endswith(".visualstudio.com"):
+        host, path = "dev.azure.com", host.split(".")[0] + "/" + re.sub(r"^defaultcollection/", "", path)
     if host == "dev.azure.com":
-        path = path.replace("/_git/", "/")
+        parts = path.split("/")
+        if len(parts) == 3 and parts[1] == "_git":
+            parts = [parts[0], parts[2], parts[2]]
+        path = "/".join(p for p in parts if p != "_git")
     return host, path
 
 
@@ -233,22 +239,31 @@ def az(url):
     return (data, None) if isinstance(data, dict) else (None, err or "unreadable answer")
 
 
-def azure_ids():
+def azure_ids(account):
     path = os.path.join(cache_dir(), "azure-ids.json")
-    data, _ = parse_json(open(path).read()) if os.path.exists(path) else (None, None)
-    return data if isinstance(data, dict) else {}
+    try:
+        data, _ = parse_json(open(path).read())
+    except OSError:
+        data = None
+    known = data.get(account) if isinstance(data, dict) else None
+    return known if isinstance(known, dict) else {}
 
 
-def save_azure_ids(ids):
-    os.makedirs(cache_dir(), exist_ok=True)
-    path = os.path.join(cache_dir(), "azure-ids.json")
-    with open(path + ".tmp", "w") as f:
-        json.dump(ids, f)
-    os.replace(path + ".tmp", path)
+def save_azure_ids(account, ids):
+    try:
+        os.makedirs(cache_dir(), exist_ok=True)
+        path = os.path.join(cache_dir(), "azure-ids.json")
+        tmp = f"{path}.{os.getpid()}.tmp"
+        with open(tmp, "w") as f:
+            json.dump({account: ids}, f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
 
 
 def azure_ci(evaluations):
-    states = {(e.get("status") or "").lower() for e in evaluations}
+    checks = [e for e in evaluations if isinstance(e, dict) and ((e.get("configuration") or {}).get("type") or {}).get("id") in AZURE_CHECKS]
+    states = {(e.get("status") or "").lower() for e in checks}
     if states & AZURE_FAILED:
         return "fail"
     if states & AZURE_RUNNING:
@@ -260,9 +275,9 @@ def azure_review(reviewers):
     votes = [r.get("vote") or 0 for r in reviewers]
     if any(v < 0 for v in votes):
         return "changes"
-    if any(v > 0 for v in votes):
-        return "approved"
-    return "required" if any(r.get("isRequired") for r in reviewers) else "none"
+    if any(r.get("isRequired") and not r.get("vote") for r in reviewers):
+        return "required"
+    return "approved" if any(v > 0 for v in votes) else "none"
 
 
 def azure_time(value):
@@ -274,7 +289,7 @@ def azure_policy(org, pr):
     artifact = f"vstfs:///CodeReview/CodeReviewId/{project}/{pr.get('pullRequestId')}"
     url = f"https://dev.azure.com/{org}/{urllib.parse.quote(project)}/_apis/policy/evaluations?artifactId={urllib.parse.quote(artifact, safe='')}&api-version=7.1-preview.1"
     data, err = az(url)
-    return azure_ci((data or {}).get("value") or []) if not err else "none"
+    return azure_ci(data.get("value") or []) if not err else "pending"
 
 
 def azure_row(org, pr, ci):
@@ -302,6 +317,13 @@ def azure_row(org, pr, ci):
 
 
 def azure_org(org, ids, pool):
+    try:
+        return azure_org_rows(org, ids, pool)
+    except Exception as exc:
+        return org, None, clean(f"unreadable answer: {exc}")[:200]
+
+
+def azure_org_rows(org, ids, pool):
     me = ids.get(org)
     if not me:
         data, err = az(f"https://dev.azure.com/{org}/_apis/connectionData")
@@ -321,10 +343,13 @@ def azure_org(org, ids, pool):
 def azure_lines(local):
     if not shutil.which("az"):
         return [line("forge", "azure", "-", "missing", "", "az is not installed")]
+    logged_out = [line("forge", "azure", "dev.azure.com", "logged-out", "", "az login")]
     _, err = call(["az", "account", "show", "--output", "json"])
     if err:
-        return [line("forge", "azure", "dev.azure.com", "logged-out", "", "az login")]
+        return logged_out
     profile, err = az(f"{AZURE_VSSPS}/profile/profiles/me?api-version=7.1")
+    if err and ("AADSTS" in err or "az login" in err):
+        return logged_out
     if err:
         return [line("forge", "azure", "dev.azure.com", "error", "", err)]
     accounts, err = az(f"{AZURE_VSSPS}/accounts?memberId={profile.get('id', '')}&api-version=7.1")
@@ -332,12 +357,13 @@ def azure_lines(local):
         return [line("forge", "azure", "dev.azure.com", "error", "", err)]
     orgs = sorted({a.get("accountName") for a in accounts.get("value") or [] if a.get("accountName")})
     out = [line("forge", "azure", "dev.azure.com", "ok", profile.get("displayName", ""), "")]
-    ids = azure_ids()
+    account = str(profile.get("id", ""))
+    ids = azure_ids(account)
     known = dict(ids)
     with concurrent.futures.ThreadPoolExecutor(WORKERS) as pool, concurrent.futures.ThreadPoolExecutor(WORKERS) as checks:
         results = list(pool.map(lambda org: azure_org(org, ids, checks), orgs))
     if ids != known:
-        save_azure_ids(ids)
+        save_azure_ids(account, ids)
     for org, rows, err in results:
         if err:
             out.append(line("forge", "azure", f"dev.azure.com/{org}", "error", "", err))
