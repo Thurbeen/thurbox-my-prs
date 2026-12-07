@@ -1,8 +1,12 @@
 name = "my-prs"
 description = "The open pull requests and merge requests you authored, on every GitHub, GitLab and Azure DevOps account gh, glab and az are logged into"
-version = "v0.2.0"
+version = "v0.2.1"
 requires_thurbox = ">=3.40.0"
 pane = { source = "plugins/60_my_prs.lua", path = "mods/60_my_prs.lua" }
+
+[agent]
+recipe = "RECIPE.md"
+provides = ["prs"]
 
 [gallery]
 media = "https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.2.0/demo.gif"

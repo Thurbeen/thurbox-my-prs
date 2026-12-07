@@ -32,6 +32,10 @@ end
 
 The same lines are in `layout/column.snippet`. Then run `thurbox-cli mod check`.
 
+`RECIPE.md` says the same for the agent that installs the mod: what it reads,
+runs and exposes, its setup, and how to remove it. `mod.toml` names it under
+`[agent]`, with the topic `prs` this mod provides.
+
 `F3` or the **PRs** pill in the action band shows the column and focuses it,
 and `F3` again hides it. **My PRs: show or hide** in the command palette
 (`Ctrl+P`) does the same. The column starts hidden, like the other optional
@@ -172,6 +176,8 @@ writes nothing for them.
 | Pane actions | `myprs.next`, `myprs.previous`, `myprs.group`, `myprs.look` | no arguments |
 | UI state | `thurbox-cli ui state`, mod `myprs` | `{ group = "state"\|"repo", look = "cards"\|"table", count = <rows>, selected = <url>, run = "pending"\|"done"\|"failed"\|"none" }` |
 | Cache | `$XDG_CACHE_HOME/thurbox-my-prs/list.tsv` | the last `list` answer, below |
+| Topic | `provides = ["prs"]` in `mod.toml` `[agent]` | the `list.tsv` file above; it accepts no topic |
+| Recipe | `RECIPE.md` | the installing agent's instructions |
 | Azure DevOps ids | `$XDG_CACHE_HOME/thurbox-my-prs/azure-ids.json` | `{ "<profile id>": { "<org>": "<your identity id>" } }`, for the account `az login` holds; another account starts afresh |
 | CLI | `bin/my-prs list [--cached] [-- <repo path>...]`, `bin/my-prs copy <url>` | tab-separated lines, below |
 
@@ -191,7 +197,7 @@ or `error<TAB><message>` with exit status 1.
 | Command | Proves |
 | --- | --- |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
-| `tests/run.sh` | The pure model under Lua 5.4, and the helper against a fake `gh`, `glab` and `az` |
+| `tests/run.sh` | The pure model under Lua 5.4, the helper against a fake `gh`, `glab` and `az`, and `RECIPE.md` against the recipe contract and this Interface |
 | `tests/e2e/pane.sh` | The column in a real thurbox: F3, keys, mouse, palette, open, copy, a session on a PR's branch |
 | `tests/e2e/states.sh` | The empty state, a missing `gh` with a logged-out `glab` and `az`, and a narrow pane |
 | `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
