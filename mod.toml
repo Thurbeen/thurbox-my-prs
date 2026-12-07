@@ -5,5 +5,5 @@ requires_thurbox = ">=3.40.0"
 pane = { source = "plugins/60_my_prs.lua", path = "mods/60_my_prs.lua" }
 
 [gallery]
-media = "media/after-cards.png"
-media_alt = "My PRs: open pull requests grouped into cards by what they wait on, with CI and review chips and relative ages"
+media = "media/after-list.png"
+media_alt = "My PRs: a side column right of the agent pane, listing open pull requests and merge requests by what each waits on, with CI and review glyphs, repository, number, title and age"

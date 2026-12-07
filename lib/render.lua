@@ -10,8 +10,7 @@ local RULE_TINT = 0.45
 local CHIP_TINT = 0.22
 local HOVER_TINT = 0.5
 local WIDE = 100
-local MEDIUM = 56
-local NARROW = 40
+local LONG_SUMMARY = 76
 
 local function tint(colour, amount, fallback)
   return theme.tint and theme.tint(colour, amount) or fallback
@@ -95,20 +94,30 @@ local function fit(text, cols)
   return widgets.pad(widgets.truncate(text or "", cols), cols)
 end
 
-function M.columns(width)
-  if width >= WIDE then
-    return "wide"
-  elseif width >= MEDIUM then
-    return "medium"
-  elseif width >= NARROW then
-    return "narrow"
+local TIERS = {
+  { min = WIDE, name = "wide", chip = true, repo = 22, owner = true, number = true, reason = true },
+  { min = 72, name = "medium", chip = true, repo = 10, number = true },
+  { min = 46, name = "narrow", repo = 10, number = true },
+  { min = 36, name = "compact", number = true },
+  { min = 0, name = "tiny" },
+}
+
+function M.tier(width)
+  for _, tier in ipairs(TIERS) do
+    if width >= tier.min then
+      return tier
+    end
   end
-  return "tiny"
+  return TIERS[#TIERS]
+end
+
+function M.columns(width)
+  return M.tier(width).name
 end
 
 function M.row(pr, width, opts)
   opts = opts or {}
-  local fit_to = M.columns(width)
+  local tier = M.tier(width)
   local spans = {}
   if opts.bar then
     spans[#spans + 1] = { text = "▍", style = { fg = tones()[model.state(pr)] } }
@@ -116,27 +125,26 @@ function M.row(pr, width, opts)
   for _, span in ipairs(ci_glyph(pr, opts.hovered and not opts.selected)) do
     spans[#spans + 1] = span
   end
-  spans[#spans + 1] = review_chip(pr, fit_to == "narrow" or fit_to == "tiny")
+  spans[#spans + 1] = review_chip(pr, not tier.chip)
   spans[#spans + 1] = { text = " " }
   local age = model.age(pr.created, opts.now)
   local right = {}
   local reason = model.reason(pr)
-  if fit_to == "wide" and reason and model.state(pr) ~= "draft" then
+  if tier.reason and reason and model.state(pr) ~= "draft" then
     right[#right + 1] = { text = "  " .. reason .. "  ", style = { fg = theme.bad } }
-  elseif fit_to == "wide" and pr.draft then
+  elseif tier.reason and pr.draft then
     right[#right + 1] = { text = "  draft  ", style = { fg = theme.muted, italic = true } }
   end
-  if pr.conflict and fit_to ~= "tiny" and not (fit_to == "wide" and reason == "merge conflict") then
+  if pr.conflict and tier.number and not (tier.reason and reason == "merge conflict") then
     right[#right + 1] = { text = " ⚠ ", style = { fg = theme.bad, bold = true } }
   end
   right[#right + 1] =
     { text = " " .. widgets.pad(age, 3, "right") .. " ", style = { fg = theme.muted } }
-  if not opts.no_repo and fit_to ~= "narrow" and fit_to ~= "tiny" then
-    local repo = fit_to == "wide" and pr.repo or model.short_repo(pr.repo)
-    local cols = fit_to == "wide" and 22 or 14
-    spans[#spans + 1] = { text = fit(repo, cols) .. " ", style = { fg = theme.secondary } }
+  if not opts.no_repo and tier.repo then
+    local repo = tier.owner and pr.repo or model.short_repo(pr.repo)
+    spans[#spans + 1] = { text = fit(repo, tier.repo) .. " ", style = { fg = theme.secondary } }
   end
-  if fit_to ~= "tiny" then
+  if tier.number then
     spans[#spans + 1] = { text = widgets.pad("#" .. pr.number, 6), style = { fg = theme.muted } }
   end
   local room = math.max(4, width - width_of(spans) - width_of(right))
@@ -189,7 +197,7 @@ local function summary(view, width)
     { "waiting", c.waiting, "waiting", "◌" },
     { "draft", c.draft, "drafts", "✎" },
   }
-  local long = width >= 76
+  local long = width >= LONG_SUMMARY
   for _, p in ipairs(parts) do
     if long then
       spans[#spans + 1] = { text = "● ", style = { fg = t[p[1]] } }
@@ -299,9 +307,6 @@ local function detail(view, width)
     facts[#facts + 1] = { "draft", theme.muted }
   end
   facts[#facts + 1] = { "opened " .. model.age(pr.created, view.now) .. " ago", theme.muted }
-  if pr.branch then
-    facts[#facts + 1] = { pr.branch, theme.branch or theme.accent }
-  end
   local spans = { { text = " " } }
   for i, f in ipairs(facts) do
     if i > 1 then
@@ -310,8 +315,17 @@ local function detail(view, width)
     spans[#spans + 1] = { text = f[1], style = { fg = f[2] } }
   end
   local url = widgets.truncate(pr.url, math.max(10, width - 2))
+  local branch = {
+    { text = " ⎇ ", style = { fg = theme.muted } },
+    {
+      text = widgets.truncate(pr.branch or "?", math.max(4, width - 4)),
+      style = { fg = theme.branch or theme.accent },
+    },
+    { text = "  " .. pr.repo, style = { fg = theme.muted } },
+  }
   return {
     spans,
+    branch,
     {
       {
         text = " " .. url,
@@ -410,18 +424,16 @@ end
 
 local function table_view(view, width, height)
   local t = tones()
-  local head = {
-    { text = " ", style = {} },
-    { text = "CI ", style = { fg = theme.muted, bold = true } },
-  }
-  local fit_to = M.columns(width)
-  if fit_to == "wide" or fit_to == "medium" then
-    head[#head + 1] =
-      { text = widgets.pad("REVIEW", 13), style = { fg = theme.muted, bold = true } }
-    local cols = fit_to == "wide" and 23 or 15
-    head[#head + 1] =
-      { text = widgets.pad("REPO", cols), style = { fg = theme.muted, bold = true } }
-    head[#head + 1] = { text = widgets.pad("#", 6), style = { fg = theme.muted, bold = true } }
+  local tier = M.tier(width)
+  local label = { fg = theme.muted, bold = true }
+  local head = { { text = " CI ", style = label } }
+  head[#head + 1] =
+    { text = widgets.pad(tier.chip and "REVIEW" or "", tier.chip and 13 or 3), style = label }
+  if tier.repo then
+    head[#head + 1] = { text = widgets.pad("REPO", tier.repo + 1), style = label }
+  end
+  if tier.number then
+    head[#head + 1] = { text = widgets.pad("#", 6), style = label }
   end
   head[#head + 1] = { text = "TITLE", style = { fg = theme.muted, bold = true } }
   local children = { line(head) }
@@ -478,6 +490,7 @@ local function hints(view, width)
     { "y", "copy url" },
     { "s", "session" },
     { "g", view.group == "repo" and "by state" or "by repo" },
+    { "v", view.style == "table" and "cards" or "list" },
     { "r", "refresh" },
   }
   local spans = {}
@@ -539,7 +552,7 @@ function M.pane(view, ctx)
       add(spans)
     end
     add({})
-    local detail_lines = (height >= 14 and #view.prs > 0) and 3 or 0
+    local detail_lines = (height >= 14 and #view.prs > 0) and 4 or 0
     local room = height - 2 - #forges - detail_lines
     if #view.prs == 0 then
       add({})
@@ -563,7 +576,8 @@ function M.pane(view, ctx)
         local d = detail(view, width)
         add({ { text = ("─"):rep(width), style = { fg = tint(theme.muted, 0.3, theme.muted) } } })
         add(d[1])
-        add(d[2] or {})
+        add(d[2])
+        add(d[3])
       end
     end
   end

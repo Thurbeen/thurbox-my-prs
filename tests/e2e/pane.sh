@@ -28,38 +28,42 @@ if [ "${WITH_MOD:-1}" != 1 ]; then
   exit 0
 fi
 
-log "the pill and F3 bring the pane forward, grouped by what each PR waits on"
+log "F3 opens a side column right of the agent pane, as a dense list grouped by what each PR waits on"
 wait_for 'PRs · F3' "the action band has no PRs pill"
+never 'My PRs' "the column is open before F3"
 send F3
 wait_for 'My PRs' "F3 did not show the pane"
-wait_for '● 3 needs you +● 2 ready +● 2 waiting +● 2 drafts' "the summary does not count each state" 150
-wait_for '● github.com mock-user +● gitlab.example.com mock-user' "the forge line does not show both hosts"
-wait_for 'NEEDS YOU · 3' "no needs-you card"
-wait_for 'READY TO MERGE · 2' "no ready card"
-wait_for 'WAITING ON REVIEW · 2' "no waiting card"
-wait_for 'DRAFTS · 2' "no drafts card"
-wait_for '✗ +– +acme/api +#412 +fix: retry the webhook.*CI failing +[0-9]+h' "the failing row lacks its CI glyph, reason or age"
-wait_for '± changes +acme/web +#1873' "the changes-requested row has no review chip"
-wait_for '✓ approved +platform/infra +#231' "the GitLab MR is not listed as approved"
-wait_for 'CI failing · no review · opened [0-9]+h ago · fix-webhook-drift' "the detail strip does not describe the selection"
+wait_for 'Sessions.*[╮┓┐][┏╭┌].*My PRs' "the PRs column is not right of the sessions and agent panes"
+wait_for '✗3 ✓2 ◌2 ✎2' "the summary does not count each state" 150
+wait_for '● github.com mock-user' "the forge line does not show github.com"
+wait_for '● gitlab.example.com mock-user' "the forge line does not show the GitLab host"
+wait_for ' CI +REVIEW +REPO +# +TITLE' "no list header"
+wait_for '─ NEEDS YOU · 3 ─' "no needs-you rule"
+wait_for '─ READY TO MERGE · 2 ─' "no ready rule"
+wait_for '─ WAITING ON REVIEW · 2 ─' "no waiting rule"
+wait_for '─ DRAFTS · 2 ─' "no drafts rule"
+wait_for '▍ ✗ +– +api +#412 +fix: retry the webhook.* [0-9]+h' "the failing row lacks its CI glyph or age"
+wait_for '± changes +web +#1873' "the changes-requested row has no review chip"
+wait_for '✓ approved +infra +#231' "the GitLab MR is not listed as approved"
+wait_for 'CI failing · no review · opened [0-9]+h ago' "the detail strip does not describe the selection"
 never 'mock@' "an address is on screen"
-shot 03-cards-state
+shot 03-list
 
 log "the mouse: hover lights a row, a click selects it, the wheel moves the selection"
 point '#231'
-wait_for '▎✓ +✓ approved +platform/infra +#231' "hover does not mark the row under the pointer" 50
-never '▎✗ +– +acme/api +#412' "the selected row wears the hover mark"
+wait_for '▍▎✓ +✓ approved +infra +#231' "hover does not mark the row under the pointer" 50
+never '▍▎✗ +– +api +#412' "the selected row wears the hover mark"
 shot 03b-hover
 click '#1873'
-wait_for 'changes requested · opened 2d ago · dark-billing' "a click on #1873 did not select it" 50
+wait_for '⎇ dark-billing' "a click on #1873 did not select it" 50
 wheel '#1873' 65
-wait_for 'merge conflict · opened [0-9]d ago · session-hook' "the wheel did not move to the next row" 50
+wait_for '⎇ session-hook' "the wheel did not move to the next row" 50
 wheel '#1869' 64
-wait_for 'dark-billing' "the wheel up did not move back" 50
+wait_for '⎇ dark-billing' "the wheel up did not move back" 50
 
 log "keys: j/k move, enter opens, y copies, a double-click opens"
 send j
-wait_for 'session-hook' "j did not move down" 50
+wait_for '⎇ session-hook' "j did not move down" 50
 send k
 send Enter
 for _ in $(seq 50); do [ -s "$OPENED" ] && break; sleep 0.2; done
@@ -82,22 +86,24 @@ for _ in $(seq 75); do "$FLEET" get task api-412 >/dev/null 2>&1 && break; sleep
 grep -q 'fix-webhook-drift' "$ROOT/api-412.json" || die "api-412 is not on the PR's branch: $(cat "$ROOT/api-412.json")"
 never 'could not create' "thurbox refused the session"
 
-log "g groups by repository, v shows the list"
+log "F3 hides the column and shows it again; v shows cards, g groups them by repository"
 send F3
-sleep 0.3
+for _ in $(seq 25); do capture | grep -q 'My PRs' || break; sleep 0.2; done
+never 'My PRs' "F3 did not hide the column"
+wait_for 'Sessions' "hiding the column took the sessions pane with it"
 send F3
-wait_for 'My PRs' "the pane did not come back"
+wait_for 'My PRs' "the column did not come back"
+send v
+wait_for '╭ NEEDS YOU · 3' "v did not show cards"
+wait_for '╭ DRAFTS · 2' "no drafts card"
+shot 04-cards-state
 send g
 wait_for 'acme/api · 2' "g did not group by repository"
 wait_for 'platform/infra · 2' "no platform/infra card"
-shot 04-cards-repo
+shot 05-cards-repo
 send g
-wait_for 'NEEDS YOU · 3' "g did not group by state again"
 send v
-wait_for 'CI +REVIEW +REPO +# +TITLE' "v did not show the list header"
-wait_for '─ NEEDS YOU · 3 ─' "the list has no state rules"
-shot 05-table
-send v
+wait_for '─ NEEDS YOU · 3 ─' "v did not bring the list back"
 
 log "the palette offers its actions"
 send C-p

@@ -2,10 +2,11 @@
 
 The open pull requests and merge requests you authored, in a thurbox pane of
 their own. It covers every GitHub host `gh` is logged into and every GitLab host
-`glab` is logged into, across all your organizations. The pane groups them by
-what each one waits on: you, a merge, a review, or nothing yet.
+`glab` is logged into, across all your organizations. The pane is a side
+column right of the agent pane. It groups them by what each one waits on: you,
+a merge, a review, or nothing yet.
 
-![My PRs: cards for needs you, ready to merge, waiting on review and drafts, each row with CI and review chips, repository, number, title and age](media/after-cards.png)
+![My PRs: a column right of the agent pane with a dense list under needs you, ready to merge, waiting on review and drafts, each row with CI and review glyphs, repository, number, title and age](media/after-list.png)
 
 ## Install
 
@@ -14,10 +15,27 @@ thurbox-cli mod install git+https://github.com/Thurbeen/thurbox-my-prs
 ```
 
 This clones the repository to `<interface dir>/thurbox-my-prs/`, including the
-helper `bin/my-prs`. The pane is an alternate of the `center` slot, so it needs
-no layout edit. `F3` or the **PRs** pill in the action band shows it, and `F3`
-again goes back. **My PRs: show, or go back** in the command palette (`Ctrl+P`)
-does the same.
+helper `bin/my-prs`.
+
+The pane fills a column of its own, the `prs` slot, so `layout.lua` needs one
+entry. Back the file up, then add these lines inside the `columns` block,
+after the `center` entry, so the column sits right of the agent pane:
+
+```lua
+local prs_slots = ctx.slots
+local prs_fills = type(prs_slots) ~= "table" or prs_slots.prs == true
+if panels.shown("prs") and prs_fills then
+  columns[#columns + 1] = { slot = "prs", pct = 34, min = 44, max = 100 }
+end
+```
+
+The same lines are in `layout/column.snippet`. Then run `thurbox-cli mod check`.
+
+`F3` or the **PRs** pill in the action band shows the column and focuses it,
+and `F3` again hides it. **My PRs: show or hide** in the command palette
+(`Ctrl+P`) does the same. The column starts hidden, like the other optional
+columns. Below the layout's two-panel width (80 columns by default) thurbox
+shows only the agent pane, and the column with it is not drawn.
 
 Requirements:
 
@@ -41,12 +59,14 @@ for `s`.
 | `y` | | Copy its URL |
 | `s` | | Start a session on its branch, in a worktree of a local clone |
 | `g` | | Group by state or by repository |
-| `v` | | Switch between cards and a list |
+| `v` | | Switch between the list and cards |
 | `r` | | Refresh now |
-| `F3` | **PRs** pill | Show the pane, or go back |
+| `F3` | **PRs** pill | Show or hide the column |
 
-The detail strip under the list shows the selected PR's CI, review, age and
-branch, and its URL. Click the URL to open it.
+The list is the default look: column headers, a rule per group and a coloured
+bar on each row. `v` shows the same rows as cards, and `g` groups them by
+repository. The detail strip under the list shows the selected PR's CI,
+review, age, branch and URL. Click the URL to open it.
 
 A row's group comes from its state, in this order:
 
@@ -76,16 +96,21 @@ and when you press `r`. The helper keeps the last answer in
 by default). The pane draws that answer at once on start, before the first
 network answer arrives.
 
-### Layout
+### Width
 
-The layout adapts to the pane's width:
+The column takes 34% of the screen, between 44 and 100 columns. Rows adapt to
+its width:
 
 | Width | Row |
 | --- | --- |
 | 100 columns and more | CI, review chip, `owner/repo`, number, title, reason, age |
-| 56 to 99 | CI, review chip, repository name, number, title, age |
-| 40 to 55 | CI and review glyphs, number, title, age |
-| under 40 | CI and review glyphs, title, age |
+| 72 to 99 | CI, review chip, repository name, number, title, age |
+| 46 to 71 | CI and review glyphs, repository name, number, title, age |
+| 36 to 45 | CI and review glyphs, number, title, age |
+| under 36 | CI and review glyphs, title, age |
+
+Under 76 columns the summary turns into glyph counts, and the forge line
+wraps.
 
 ## Interface
 
@@ -107,7 +132,9 @@ writes nothing for them.
 
 | What | Exact name | Shape |
 | --- | --- | --- |
-| Pane | `myprs`, slot `center`, mode `switch` | focusable |
+| Pane | `myprs`, slot `prs` | focusable |
+| Layout entry | `layout/column.snippet` | the `prs` column, `pct = 34, min = 44, max = 100`, after `center` |
+| Column state | `store["panels.prs"]`, through `lib/panels` | `true` shown, `false` or nil hidden |
 | Key | `F3` | `myprs.toggle` |
 | Pill | **PRs** | `myprs.toggle` |
 | Palette actions | `myprs.toggle`, `myprs.open`, `myprs.copy`, `myprs.session`, `myprs.refresh` | no arguments |
@@ -133,7 +160,7 @@ or `error<TAB><message>` with exit status 1.
 | --- | --- |
 | `selene . && stylua --check .` | The Lua is sound and stays in the mod sandbox |
 | `tests/run.sh` | The pure model under Lua 5.4, and the helper against a fake `gh` and `glab` |
-| `tests/e2e/pane.sh` | The pane in a real thurbox: keys, mouse, palette, open, copy, a session on a PR's branch |
+| `tests/e2e/pane.sh` | The column in a real thurbox: F3, keys, mouse, palette, open, copy, a session on a PR's branch |
 | `tests/e2e/states.sh` | The empty state, a missing `gh` with a logged-out `glab`, and a narrow pane |
 | `demo/record.sh` | Re-records the pictures in `media/` |
 
@@ -144,8 +171,9 @@ The end-to-end tests run under a throwaway HOME, with a PATH that holds no real
 
 | Before | After |
 | --- | --- |
-| ![thurbox without the pane: no PRs pill](media/before-sessions.png) | ![The pane, grouped by state](media/after-cards.png) |
-| ![The palette has no PR command](media/before-palette.png) | ![Grouped by repository](media/after-by-repo.png) |
-| | ![The list view](media/after-list.png) |
+| ![thurbox without the column: no PRs pill](media/before-sessions.png) | ![The column right of the agent pane, as a list](media/after-list.png) |
+| ![The palette has no PR command](media/before-palette.png) | ![Hover marks a row with ▎](media/after-hover.png) |
+| | ![Cards by state, on v](media/after-cards.png) |
+| | ![Cards by repository, on g](media/after-by-repo.png) |
 | | ![gh missing and glab logged out](media/state-logged-out.png) |
 | | ![A narrow pane](media/state-narrow.png) |

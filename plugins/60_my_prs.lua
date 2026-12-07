@@ -1,8 +1,10 @@
 local model = require("thurbox-my-prs.lib.model")
 local render_look = require("thurbox-my-prs.lib.render")
+local panels = require("lib.panels")
 local ui = require("lib.ui")
 
 local NAME = "myprs"
+local SLOT = "prs"
 local OPEN = "myprs.toggle"
 local LIST_KEY = "myprs.list"
 local CACHED_KEY = "myprs.cached"
@@ -23,7 +25,7 @@ local function grouping()
 end
 
 local function look()
-  return state.look or "cards"
+  return state.look or "table"
 end
 
 local function read_runs()
@@ -274,8 +276,7 @@ local KEYS = {
 
 return {
   name = NAME,
-  slot = "center",
-  slot_mode = "switch",
+  slot = SLOT,
   order = 60,
   focusable = true,
   pure = false,
@@ -296,7 +297,7 @@ return {
     {
       key = "f3",
       action = OPEN,
-      desc = "my open PRs and MRs; again, back to where you were",
+      desc = "show or hide my open PRs and MRs",
       scope = "global",
       group = "Panels",
     },
@@ -306,11 +307,11 @@ return {
     { key = "y", action = "myprs.copy", desc = "copy the URL" },
     { key = "s", action = "myprs.session", desc = "session on the branch" },
     { key = "g", action = "myprs.group", desc = "group by state or repository" },
-    { key = "v", action = "myprs.look", desc = "cards or list" },
+    { key = "v", action = "myprs.look", desc = "list or cards" },
     { key = "r", action = "myprs.refresh", desc = "refresh" },
   },
   commands = {
-    { action = OPEN, desc = "My PRs: show, or go back" },
+    { action = OPEN, desc = "My PRs: show or hide" },
     { action = "myprs.open", desc = "My PRs: open the selected one in the browser" },
     { action = "myprs.copy", desc = "My PRs: copy the selected one's URL" },
     { action = "myprs.session", desc = "My PRs: start a session on the selected one's branch" },
@@ -319,7 +320,9 @@ return {
   render = render,
   on_action = function(action)
     if action == OPEN then
-      command("focus", { text = NAME, toggle = true })
+      if panels.toggle(SLOT) then
+        command("focus", { text = NAME })
+      end
       return true
     end
     local fn = ACTIONS[action]

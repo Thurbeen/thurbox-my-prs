@@ -9,9 +9,9 @@ done
 
 FRAMES="$(mktemp -d)"
 trap 'rm -rf "$FRAMES"' EXIT
-COLS=150 ROWS=36 SHOTS="$FRAMES/after" "$REPO/tests/e2e/pane.sh"
-COLS=150 ROWS=36 SHOTS="$FRAMES/before" WITH_MOD=0 "$REPO/tests/e2e/pane.sh"
-COLS=110 ROWS=24 SHOTS="$FRAMES/states" "$REPO/tests/e2e/states.sh"
+COLS=220 ROWS=40 SHOTS="$FRAMES/after" "$REPO/tests/e2e/pane.sh"
+COLS=220 ROWS=40 SHOTS="$FRAMES/before" WITH_MOD=0 "$REPO/tests/e2e/pane.sh"
+COLS=160 ROWS=26 SHOTS="$FRAMES/states" "$REPO/tests/e2e/states.sh"
 
 render() {
   local ans="$1" png="$2"
@@ -20,7 +20,7 @@ import json, sys
 ans, cast = sys.argv[1:]
 lines = open(ans, encoding="utf-8").read().rstrip("\n").split("\n")
 text = "\r\n".join(lines)
-cols = int(__import__("os").environ.get("CAST_COLS", "150"))
+cols = int(__import__("os").environ.get("CAST_COLS", "220"))
 rows = len(lines)
 with open(cast, "w") as f:
     f.write(json.dumps({"version": 2, "width": cols, "height": rows}) + "\n")
@@ -33,11 +33,12 @@ PY
 mkdir -p "$OUT"
 render "$FRAMES/before/01-before.ans" "$OUT/before-sessions.png"
 render "$FRAMES/before/02-palette.ans" "$OUT/before-palette.png"
-render "$FRAMES/after/03-cards-state.ans" "$OUT/after-cards.png"
-render "$FRAMES/after/04-cards-repo.ans" "$OUT/after-by-repo.png"
-render "$FRAMES/after/05-table.ans" "$OUT/after-list.png"
+render "$FRAMES/after/03-list.ans" "$OUT/after-list.png"
+render "$FRAMES/after/03b-hover.ans" "$OUT/after-hover.png"
+render "$FRAMES/after/04-cards-state.ans" "$OUT/after-cards.png"
+render "$FRAMES/after/05-cards-repo.ans" "$OUT/after-by-repo.png"
 for state in empty logged-out; do
-  CAST_COLS=110 render "$FRAMES/states/$state.ans" "$OUT/state-$state.png"
+  CAST_COLS=160 render "$FRAMES/states/$state.ans" "$OUT/state-$state.png"
 done
-CAST_COLS=72 render "$FRAMES/states/narrow.ans" "$OUT/state-narrow.png"
+CAST_COLS=150 render "$FRAMES/states/narrow.ans" "$OUT/state-narrow.png"
 echo "wrote $OUT"

@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 env:
-  THURBOX_TAG: v3.40.0
+  THURBOX_TAG: v3.40.1
 
 jobs:
   lint:

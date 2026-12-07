@@ -26,10 +26,10 @@ state() {
         ;;
       narrow)
         wait_for "✗3 ✓2 ◌2 ✎2" "the narrow summary is not compact" 150
-        wait_for "NEEDS YOU · 3" "the narrow pane has no cards"
-        wait_for "fix: retry the webhook" "the narrow pane lost the titles"
-        wait_for "api +#412" "the narrow pane does not keep a short repository name"
-        never "acme/api +#412" "the narrow pane still shows the owner"
+        wait_for "─ NEEDS YOU · 3 ─" "the narrow list has no state rules"
+        wait_for "✗ – +api +#412 +fix: retry" "the narrow row lost its glyphs, repository or title"
+        never "± changes" "the narrow row still spells the review chip"
+        wait_for "Sessions.*[╮┓┐][┏╭┌].*My PRs" "the narrow column is not beside the agent pane"
         ;;
     esac
     shot "$1"
@@ -39,4 +39,4 @@ state() {
 
 [ -n "${ONLY:-}" ] || state empty SCENARIO=empty
 [ -n "${ONLY:-}" ] || state logged-out SCENARIO=glab-logged-out MISSING=gh
-state narrow COLS=72 ROWS=30
+state narrow COLS=150 ROWS=30

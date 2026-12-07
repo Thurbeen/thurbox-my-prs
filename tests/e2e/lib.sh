@@ -119,6 +119,19 @@ wheel() {
   send -l $'\e'"[<$2;$x;${y}M"
 }
 
+add_column() {
+  python3 - "$1" "$HERE/layout/column.snippet" <<'PY'
+import sys
+path, snippet = sys.argv[1:]
+text = open(path).read()
+anchor = '    children[#children + 1] = { axis = "horizontal", children = columns }'
+if anchor not in text:
+    sys.exit("no columns row in " + path)
+block = "".join("    " + line if line.strip() else line for line in open(snippet).read().splitlines(True))
+open(path, "w").write(text.replace(anchor, block + anchor, 1))
+PY
+}
+
 start_thurbox() {
   "$FLEET" init >/dev/null
   export FLEET_CONFIG="$XDG_CONFIG_HOME/fleet/config.toml"
@@ -131,10 +144,11 @@ start_thurbox() {
   if [ "${WITH_MOD:-1}" = 1 ]; then
     ln -sfn "$HERE" "$UI_DIR/thurbox-my-prs"
     printf '\n[[mod]]\nsrc = "git+file://%s"\nfile = "thurbox-my-prs/plugins/60_my_prs.lua"\n' "$HERE" >>"$UI_DIR/mods.toml"
+    add_column "$UI_DIR/layout.lua"
     "$THURBOX_CLI" mod check --text >"$ROOT/check.txt" 2>&1 || die "mod check failed: $(cat "$ROOT/check.txt")"
     grep -q 'myprs' "$ROOT/check.txt" || die "mod check did not load the pane: $(cat "$ROOT/check.txt")"
   fi
   SCREEN="my-prs-pane"
-  tmux -L "$SCREEN" new-session -d -s tbx -x "${COLS:-150}" -y "${ROWS:-36}" \
-    "env PATH='$PATH' FLEET_CONFIG='$FLEET_CONFIG' FAKE_FORGE='$FAKE_FORGE' '$THURBOX'"
+  tmux -L "$SCREEN" new-session -d -s tbx -x "${COLS:-220}" -y "${ROWS:-40}" \
+    "env -u DISPLAY -u WAYLAND_DISPLAY BROWSER='$FAKES/xdg-open' PATH='$PATH' FLEET_CONFIG='$FLEET_CONFIG' FAKE_FORGE='$FAKE_FORGE' '$THURBOX'"
 }
