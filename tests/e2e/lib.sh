@@ -85,6 +85,27 @@ wait_for() {
   done
   die "$what"
 }
+thin_and_whole() {
+  capture | python3 -c '
+import re, sys
+lo, hi = int(sys.argv[1]), int(sys.argv[2])
+lines = sys.stdin.read().split("\n")
+top = next((l for l in lines if "My PRs" in l), None)
+if top is None:
+    sys.exit("no My PRs column")
+left = max(top.rfind(c, 0, top.index("My PRs")) for c in "┏╭┌")
+right = max(top.rfind(c) for c in "┓╮┐")
+width = right - left + 1
+if not lo <= width <= hi:
+    sys.exit(f"the column is {width} wide, not {lo} to {hi}")
+rows = [l[left + 1:right] for l in lines if l[left + 1:right].startswith("▍")]
+if not rows:
+    sys.exit("no rows")
+for row in rows:
+    if not re.search(r"[✓✗◌·] .*\b\d+(m|h|d|w|mo|y) *$", row):
+        sys.exit(f"a row lost its glyph or its age: [{row}]")
+' "$1" "$2" || die "the column is not thin with whole rows"
+}
 never() { if capture | grep -Eq -- "$1"; then die "$2"; fi; }
 at() {
   capture | python3 -c '
@@ -147,6 +168,10 @@ start_thurbox() {
     add_column "$UI_DIR/layout.lua"
     "$THURBOX_CLI" mod check --text >"$ROOT/check.txt" 2>&1 || die "mod check failed: $(cat "$ROOT/check.txt")"
     grep -q 'myprs' "$ROOT/check.txt" || die "mod check did not load the pane: $(cat "$ROOT/check.txt")"
+  fi
+  if [ -n "${THEME:-}" ]; then
+    mkdir -p "$XDG_CONFIG_HOME/thurbox"
+    printf '{"theme": "%s"}\n' "$THEME" >"$XDG_CONFIG_HOME/thurbox/interface.json"
   fi
   SCREEN="my-prs-pane"
   tmux -L "$SCREEN" new-session -d -s tbx -x "${COLS:-220}" -y "${ROWS:-40}" \

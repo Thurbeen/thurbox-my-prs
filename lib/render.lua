@@ -98,7 +98,7 @@ local TIERS = {
   { min = WIDE, name = "wide", chip = true, repo = 22, owner = true, number = true, reason = true },
   { min = 72, name = "medium", chip = true, repo = 14, number = true },
   { min = 46, name = "narrow", repo = 12, number = true },
-  { min = 36, name = "compact", number = true },
+  { min = 36, name = "compact", repo = 9 },
   { min = 0, name = "tiny" },
 }
 
@@ -135,7 +135,11 @@ function M.row(pr, width, opts)
   elseif tier.reason and pr.draft then
     right[#right + 1] = { text = "  draft  ", style = { fg = theme.muted, italic = true } }
   end
-  if pr.conflict and tier.number and not (tier.reason and reason == "merge conflict") then
+  if
+    pr.conflict
+    and (tier.number or tier.repo)
+    and not (tier.reason and reason == "merge conflict")
+  then
     right[#right + 1] = { text = " ⚠ ", style = { fg = theme.bad, bold = true } }
   end
   right[#right + 1] =
@@ -280,9 +284,25 @@ local function forge_lines(view, width)
     elseif #current > 1 then
       current[#current + 1] = { text = "   " }
     end
-    for _, span in ipairs(piece) do
-      current[#current + 1] = span
+    if width_of(piece) + 1 > width and #piece > 2 then
+      current[#current + 1] = piece[1]
+      current[#current + 1] = piece[2]
+      for i = 3, #piece do
+        local text = piece[i].text:gsub("^ · ", "")
+        lines[#lines + 1] = {
+          { text = "   " },
+          { text = widgets.truncate(text, math.max(4, width - 3)), style = piece[i].style },
+        }
+      end
+      lines[#lines + 1] = { { text = " " } }
+    else
+      for _, span in ipairs(piece) do
+        current[#current + 1] = span
+      end
     end
+  end
+  if #lines > 1 and #lines[#lines] == 1 then
+    lines[#lines] = nil
   end
   return lines
 end
@@ -310,38 +330,62 @@ local function detail(view, width)
     facts[#facts + 1] = { "draft", theme.muted }
   end
   facts[#facts + 1] = { "opened " .. model.age(pr.created, view.now) .. " ago", theme.muted }
-  local spans = { { text = " " } }
-  for i, f in ipairs(facts) do
-    if i > 1 then
+  local lines = {}
+  local spans, used = { { text = " " } }, 1
+  for _, f in ipairs(facts) do
+    local cols = widgets.len(f[1])
+    if used > 1 and used + 3 + cols > width then
+      lines[#lines + 1] = spans
+      spans, used = { { text = " " } }, 1
+    elseif used > 1 then
       spans[#spans + 1] = { text = " · ", style = { fg = theme.muted } }
+      used = used + 3
     end
     spans[#spans + 1] = { text = f[1], style = { fg = f[2] } }
+    used = used + cols
   end
+  lines[#lines + 1] = spans
   local url = widgets.truncate(pr.url, math.max(10, width - 2))
+  local branch_text = widgets.truncate(pr.branch or "?", math.max(4, width - 4))
   local branch = {
     { text = " ⎇ ", style = { fg = theme.muted } },
-    {
-      text = widgets.truncate(pr.branch or "?", math.max(4, width - 4)),
-      style = { fg = theme.branch or theme.accent },
-    },
-    { text = "  " .. pr.repo, style = { fg = theme.muted } },
+    { text = branch_text, style = { fg = theme.branch or theme.accent } },
   }
-  return {
-    spans,
-    branch,
+  if 3 + widgets.len(branch_text) + 2 + widgets.len(pr.repo) <= width then
+    branch[#branch + 1] = { text = "  " .. pr.repo, style = { fg = theme.muted } }
+  end
+  lines[#lines + 1] = branch
+  lines[#lines + 1] = {
     {
-      {
-        text = " " .. url,
-        style = { fg = theme.accent, underline = true },
-        role = "url:" .. pr.url,
-      },
+      text = " " .. url,
+      style = { fg = theme.accent, underline = true },
+      role = "url:" .. pr.url,
     },
   }
+  return lines
+end
+
+local function wrap(text, width)
+  local lines, current = {}, nil
+  for word in text:gmatch("%S+") do
+    if current and widgets.len(current) + 1 + widgets.len(word) <= width then
+      current = current .. " " .. word
+    else
+      lines[#lines + 1] = current
+      current = word
+    end
+  end
+  lines[#lines + 1] = current
+  return lines
 end
 
 local function centred(text, width, fg)
-  local pad = math.max(0, math.floor((width - widgets.len(text)) / 2))
-  return { { text = (" "):rep(pad) .. text, style = { fg = fg or theme.muted } } }
+  local out = {}
+  for _, part in ipairs(wrap(text, math.max(1, width - 2))) do
+    local pad = math.max(0, math.floor((width - widgets.len(part)) / 2))
+    out[#out + 1] = { { text = (" "):rep(pad) .. part, style = { fg = fg or theme.muted } } }
+  end
+  return out
 end
 
 local function card(group, rows, title_colour, more_above, more_below)
@@ -534,20 +578,25 @@ function M.pane(view, ctx)
   local function add(spans)
     children[#children + 1] = line(spans)
   end
+  local function add_all(lines)
+    for _, spans in ipairs(lines) do
+      add(spans)
+    end
+  end
   if view.no_run then
     add({})
-    add(centred("This pane needs the run capability.", width, theme.warn))
-    add(centred("Turn it on in Settings (Ctrl+,) → Interface.", width))
+    add_all(centred("This pane needs the run capability.", width, theme.warn))
+    add_all(centred("Turn it on in Settings (Ctrl+,) → Interface.", width))
   elseif not view.prs then
     add({})
-    add(
+    add_all(
       centred(
         theme.spinner_frame(view.elapsed) .. " Asking your forges for your open PRs…",
         width
       )
     )
     add({})
-    add(centred("GitHub through gh · GitLab through glab", width))
+    add_all(centred("GitHub through gh · GitLab through glab", width))
   else
     add(summary(view, width))
     local forges = forge_lines(view, width)
@@ -555,12 +604,13 @@ function M.pane(view, ctx)
       add(spans)
     end
     add({})
-    local detail_lines = (height >= 14 and #view.prs > 0) and 4 or 0
+    local details = (height >= 14 and #view.prs > 0) and detail(view, width) or {}
+    local detail_lines = #details > 0 and #details + 1 or 0
     local room = height - 2 - #forges - detail_lines
     if #view.prs == 0 then
       add({})
-      add(centred("✓  No open pull requests or merge requests", width, theme.ok))
-      add(centred("Anything you open on a logged-in host shows here.", width))
+      add_all(centred("✓ No open pull requests or merge requests", width, theme.ok))
+      add_all(centred("Anything you open on a logged-in host shows here.", width))
     else
       local body, above, below
       if view.style == "table" then
@@ -576,11 +626,10 @@ function M.pane(view, ctx)
         below = below,
       }
       if detail_lines > 0 then
-        local d = detail(view, width)
         add({ { text = ("─"):rep(width), style = { fg = tint(theme.muted, 0.3, theme.muted) } } })
-        add(d[1])
-        add(d[2])
-        add(d[3])
+        for _, spans in ipairs(details) do
+          add(spans)
+        end
       end
     end
   end

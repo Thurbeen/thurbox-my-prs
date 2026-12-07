@@ -37,21 +37,22 @@ wait_for 'Sessions.*[╮┓┐][┏╭┌].*My PRs' "the PRs column is not right
 wait_for '✗3 ✓2 ◌2 ✎2' "the summary does not count each state" 150
 wait_for '● github.com mock-user' "the forge line does not show github.com"
 wait_for '● gitlab.example.com mock-user' "the forge line does not show the GitLab host"
-wait_for ' CI +REVIEW +REPO +# +TITLE' "no list header"
+wait_for ' CI +REPO +# +TITLE' "no list header"
 wait_for '─ NEEDS YOU · 3 ─' "no needs-you rule"
+thin_and_whole 40 56
 wait_for '─ READY TO MERGE · 2 ─' "no ready rule"
 wait_for '─ WAITING ON REVIEW · 2 ─' "no waiting rule"
 wait_for '─ DRAFTS · 2 ─' "no drafts rule"
-wait_for '▍ ✗ +– +api +#412 +fix: retry the webhook.* [0-9]+h' "the failing row lacks its CI glyph or age"
-wait_for '± changes +web +#1873' "the changes-requested row has no review chip"
-wait_for '✓ approved +infra +#231' "the GitLab MR is not listed as approved"
+wait_for '▍ ✗ +– +api +#412 +fix: retry the webho.* [0-9]+h' "the failing row lacks its CI glyph or age"
+wait_for '✓ ± +web +#1873' "the changes-requested row has no review glyph"
+wait_for '✓ ✓ +infra +#231' "the GitLab MR is not listed as approved"
 wait_for 'CI failing · no review · opened [0-9]+h ago' "the detail strip does not describe the selection"
 never 'mock@' "an address is on screen"
 shot 03-list
 
 log "the mouse: hover lights a row, a click selects it, the wheel moves the selection"
 point '#231'
-wait_for '▍▎✓ +✓ approved +infra +#231' "hover does not mark the row under the pointer" 50
+wait_for '▍▎✓ +✓ +infra +#231' "hover does not mark the row under the pointer" 50
 never '▍▎✗ +– +api +#412' "the selected row wears the hover mark"
 shot 03b-hover
 click '#1873'

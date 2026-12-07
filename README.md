@@ -6,7 +6,7 @@ their own. It covers every GitHub host `gh` is logged into and every GitLab host
 column right of the agent pane. It groups them by what each one waits on: you,
 a merge, a review, or nothing yet.
 
-![My PRs: a column right of the agent pane with a dense list under needs you, ready to merge, waiting on review and drafts, each row with CI and review glyphs, repository, number, title and age](media/after-list.png)
+![My PRs: a column right of the agent pane with a dense list under needs you, ready to merge, waiting on review and drafts, each row with CI and review glyphs, repository, number, title and age](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/after-list.png)
 
 ## Install
 
@@ -25,7 +25,7 @@ after the `center` entry, so the column sits right of the agent pane:
 local prs_slots = ctx.slots
 local prs_fills = type(prs_slots) ~= "table" or prs_slots.prs == true
 if panels.shown("prs") and prs_fills then
-  columns[#columns + 1] = { slot = "prs", pct = 34, min = 44, max = 100 }
+  columns[#columns + 1] = { slot = "prs", pct = 25, min = 40, max = 56 }
 end
 ```
 
@@ -98,19 +98,21 @@ network answer arrives.
 
 ### Width
 
-The column takes 34% of the screen, between 44 and 100 columns. Rows adapt to
-its width:
+The column takes 25% of the screen, between 40 and 56 columns. Rows adapt to
+its width, and every row keeps its CI glyph, review glyph and age:
 
-| Width | Row |
+| Inner width | Row |
 | --- | --- |
 | 100 columns and more | CI, review chip, `owner/repo`, number, title, reason, age |
 | 72 to 99 | CI, review chip, repository name, number, title, age |
 | 46 to 71 | CI and review glyphs, repository name, number, title, age |
-| 36 to 45 | CI and review glyphs, number, title, age |
+| 36 to 45 | CI and review glyphs, repository name, title, age |
 | under 36 | CI and review glyphs, title, age |
 
-Under 76 columns the summary turns into glyph counts, and the forge line
-wraps.
+The default column gives the 46-to-71 row on a wide screen and the 36-to-45
+row at its 40-column minimum. Raise `pct` or `max` in `layout.lua` for the
+wider rows. Under 76 columns the summary turns into glyph counts. The forge
+line, the detail strip and the empty state wrap instead of cutting text.
 
 ## Interface
 
@@ -133,7 +135,7 @@ writes nothing for them.
 | What | Exact name | Shape |
 | --- | --- | --- |
 | Pane | `myprs`, slot `prs` | focusable |
-| Layout entry | `layout/column.snippet` | the `prs` column, `pct = 34, min = 44, max = 100`, after `center` |
+| Layout entry | `layout/column.snippet` | the `prs` column, `pct = 25, min = 40, max = 56`, after `center` |
 | Column state | `store["panels.prs"]`, through `lib/panels` | `true` shown, `false` or nil hidden |
 | Key | `F3` | `myprs.toggle` |
 | Pill | **PRs** | `myprs.toggle` |
@@ -162,7 +164,8 @@ or `error<TAB><message>` with exit status 1.
 | `tests/run.sh` | The pure model under Lua 5.4, and the helper against a fake `gh` and `glab` |
 | `tests/e2e/pane.sh` | The column in a real thurbox: F3, keys, mouse, palette, open, copy, a session on a PR's branch |
 | `tests/e2e/states.sh` | The empty state, a missing `gh` with a logged-out `glab`, and a narrow pane |
-| `demo/record.sh` | Re-records the pictures in `media/` |
+| `tests/no-media.sh` | No picture or recording is committed: they ship as release assets |
+| `demo/record.sh` | Records the release pictures and `demo.gif` with the Doom theme, into `dist/media/` |
 
 The end-to-end tests run under a throwaway HOME, with a PATH that holds no real
 `gh` or `glab`, and with mock data only.
@@ -171,9 +174,9 @@ The end-to-end tests run under a throwaway HOME, with a PATH that holds no real
 
 | Before | After |
 | --- | --- |
-| ![thurbox without the column: no PRs pill](media/before-sessions.png) | ![The column right of the agent pane, as a list](media/after-list.png) |
-| ![The palette has no PR command](media/before-palette.png) | ![Hover marks a row with ▎](media/after-hover.png) |
-| | ![Cards by state, on v](media/after-cards.png) |
-| | ![Cards by repository, on g](media/after-by-repo.png) |
-| | ![gh missing and glab logged out](media/state-logged-out.png) |
-| | ![A narrow pane](media/state-narrow.png) |
+| ![thurbox without the column: no PRs pill](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/before-sessions.png) | ![The column right of the agent pane, as a list](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/after-list.png) |
+| ![The palette has no PR command](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/before-palette.png) | ![Hover marks a row with ▎](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/after-hover.png) |
+| | ![Cards by state, on v](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/after-cards.png) |
+| | ![Cards by repository, on g](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/after-by-repo.png) |
+| | ![gh missing and glab logged out](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/state-logged-out.png) |
+| | ![A narrow pane](https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/state-narrow.png) |
