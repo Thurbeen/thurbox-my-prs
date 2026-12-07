@@ -44,6 +44,25 @@ class Recipe(unittest.TestCase):
         for name in sorted(names):
             self.assertIn(name, interface, name)
 
+    def test_the_recipe_states_what_the_code_runs_binds_and_sizes(self):
+        plugin = read("plugins/60_my_prs.lua")
+        helper = read("bin/my-prs")
+        snippet = read("layout/column.snippet")
+        keys = set(re.findall(r'key = "([a-z0-9]+)"', plugin)) | set(re.findall(r'^\s+([a-z])\s*=\s*"myprs\.', plugin, re.M))
+        self.assertIn("f3", keys)
+        for key in sorted(keys):
+            self.assertRegex(self.text, rf"`{re.escape(key)}`" if key != "f3" else r"`F3`", key)
+        for tool in re.findall(r'\["([a-z.-]+)"', helper.split("CLIPBOARDS = ", 1)[1].split("\n", 1)[0]):
+            self.assertIn(f"`{tool}`", self.text, tool)
+        for program in ("python3", "gh", "glab", "az", "git -C"):
+            self.assertIn(program, self.text, program)
+        flat = " ".join(self.text.split())
+        ttl = int(re.search(r"LIST_TTL = (\d+)", plugin).group(1))
+        self.assertIn(f"every {ttl // 60} minutes", flat)
+        size = re.search(r"pct = (\d+), min = (\d+), max = (\d+)", snippet)
+        self.assertIn(f"{size.group(1)}% of the screen, between {size.group(2)} and {size.group(3)} columns", flat)
+        self.assertIn("~/.cache", self.text)
+
     def test_the_recipe_names_no_other_mod(self):
         others = set(re.findall(r"thurbox-[a-z][a-z0-9-]+", self.text)) - {"thurbox-my-prs", "thurbox-cli", "thurbox-mods"}
         self.assertEqual(others, set())
