@@ -96,8 +96,8 @@ end
 
 local TIERS = {
   { min = WIDE, name = "wide", chip = true, repo = 22, owner = true, number = true, reason = true },
-  { min = 72, name = "medium", chip = true, repo = 10, number = true },
-  { min = 46, name = "narrow", repo = 10, number = true },
+  { min = 72, name = "medium", chip = true, repo = 14, number = true },
+  { min = 46, name = "narrow", repo = 12, number = true },
   { min = 36, name = "compact", number = true },
   { min = 0, name = "tiny" },
 }
@@ -142,7 +142,10 @@ function M.row(pr, width, opts)
     { text = " " .. widgets.pad(age, 3, "right") .. " ", style = { fg = theme.muted } }
   if not opts.no_repo and tier.repo then
     local repo = tier.owner and pr.repo or model.short_repo(pr.repo)
-    spans[#spans + 1] = { text = fit(repo, tier.repo) .. " ", style = { fg = theme.secondary } }
+    spans[#spans + 1] = {
+      text = widgets.pad(widgets.middle_truncate(repo, tier.repo), tier.repo) .. " ",
+      style = { fg = theme.secondary },
+    }
   end
   if tier.number then
     spans[#spans + 1] = { text = widgets.pad("#" .. pr.number, 6), style = { fg = theme.muted } }

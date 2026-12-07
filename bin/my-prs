@@ -73,6 +73,17 @@ def call(argv):
     return done.stdout, None
 
 
+def status(argv):
+    try:
+        done = subprocess.run(argv, capture_output=True, text=True, timeout=TIMEOUT)
+    except subprocess.TimeoutExpired:
+        return None, "timed out"
+    data, _ = parse_json(done.stdout)
+    if isinstance(data, dict):
+        return data, None
+    return None, clean(done.stderr or done.stdout)[:200] or f"exit {done.returncode}"
+
+
 def parse_json(text):
     try:
         return json.loads(text), None
@@ -81,10 +92,9 @@ def parse_json(text):
 
 
 def github_hosts():
-    out, err = call(["gh", "auth", "status", "--json", "hosts"])
-    data, _ = parse_json(out)
-    if not isinstance(data, dict):
-        return None, err or "unreadable gh auth status"
+    data, err = status(["gh", "auth", "status", "--json", "hosts"])
+    if data is None:
+        return None, err
     hosts = []
     for host, accounts in (data.get("hosts") or {}).items():
         active = [a for a in accounts if a.get("active")] or accounts
@@ -94,10 +104,9 @@ def github_hosts():
 
 
 def gitlab_hosts():
-    out, err = call(["glab", "auth", "status", "--all", "--output", "json"])
-    data, _ = parse_json(out)
-    if not isinstance(data, dict):
-        return None, err or "unreadable glab auth status"
+    data, err = status(["glab", "auth", "status", "--all", "--output", "json"])
+    if data is None:
+        return None, err
     hosts = []
     for entry in data.get("hosts") or []:
         failed = entry.get("error") or entry.get("state") in ("error", "failed")

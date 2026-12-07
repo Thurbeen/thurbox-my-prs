@@ -18,6 +18,8 @@ def answer(name):
 
 if args[:2] == ["auth", "status"]:
     answer("gh-hosts.json")
+    if '"error"' in open(os.path.join(root, "gh-hosts.json")).read():
+        sys.exit(1)
 elif args[:1] == ["api"] and "graphql" in args:
     answer("gh-" + args[args.index("--hostname") + 1] + ".json")
 else:
