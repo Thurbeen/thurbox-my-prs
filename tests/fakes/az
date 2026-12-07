@@ -1,0 +1,50 @@
+#!/usr/bin/env python3
+import os
+import re
+import sys
+
+root = os.environ["FAKE_FORGE"]
+args = sys.argv[1:]
+with open(os.path.join(root, "calls"), "a") as log:
+    log.write("az " + " ".join(args) + "\n")
+
+
+def answer(name):
+    path = os.path.join(root, name)
+    if not os.path.exists(path):
+        sys.stderr.write(f"ERROR: fake az: no {name}\n")
+        sys.exit(1)
+    sys.stdout.write(open(path).read())
+
+
+def option(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+if args[:2] == ["account", "show"]:
+    if not os.path.exists(os.path.join(root, "az-account.json")):
+        sys.stderr.write("ERROR: Please run 'az login' to setup account.\n")
+        sys.exit(1)
+    answer("az-account.json")
+elif args[:1] == ["rest"]:
+    if option("--resource") != "499b84ac-1321-427f-aa17-267ca6975798":
+        sys.stderr.write("ERROR: fake az: wrong resource\n")
+        sys.exit(2)
+    url = option("--url") or option("--uri") or ""
+    if "/_apis/profile/profiles/me" in url:
+        answer("az-profile.json")
+    elif "/_apis/accounts?" in url and "memberId=" in url:
+        answer("az-accounts.json")
+    elif m := re.match(r"https://dev\.azure\.com/([^/]+)/_apis/connectionData", url):
+        answer(f"az-{m.group(1)}-me.json")
+    elif m := re.match(r"https://dev\.azure\.com/([^/]+)/_apis/git/pullrequests\?", url):
+        assert "searchCriteria.status=active" in url and "searchCriteria.creatorId=" in url, url
+        answer(f"az-{m.group(1)}-prs.json")
+    elif m := re.match(r"https://dev\.azure\.com/([^/]+)/[^/]+/_apis/policy/evaluations\?artifactId=.*CodeReviewId%2F[^%]+%2F(\d+)", url):
+        answer(f"az-{m.group(1)}-policy-{m.group(2)}.json")
+    else:
+        sys.stderr.write(f"ERROR: fake az: unexpected url {url}\n")
+        sys.exit(2)
+else:
+    sys.stderr.write("ERROR: fake az: unexpected " + " ".join(args) + "\n")
+    sys.exit(2)

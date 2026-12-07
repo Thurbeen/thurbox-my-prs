@@ -27,7 +27,7 @@ class Helper(unittest.TestCase):
         os.makedirs(self.bin)
         for tool in ("python3", "git"):
             os.symlink(shutil.which(tool), os.path.join(self.bin, tool))
-        self.tools("gh", "glab")
+        self.tools("gh", "glab", "az")
         mock.scenario(self.forge, "full")
         self.env = {
             "HOME": os.path.join(self.root, "home"),
@@ -58,7 +58,7 @@ class Helper(unittest.TestCase):
         self.assertIn(["forge", "github", "github.com", "ok", "mock-user", ""], forges)
         self.assertIn(["forge", "gitlab", mock.GL_HOST, "ok", "mock-user", ""], forges)
         prs = rows(out, "pr")
-        self.assertEqual(len(prs), len(mock.GH_PRS) + len(mock.GL_MRS))
+        self.assertEqual(len(prs), len(mock.GH_PRS) + len(mock.GL_MRS) + len(mock.AZ_PRS))
         by_url = {r[6]: r for r in prs}
         webhook = by_url["https://github.com/acme/api/pull/412"]
         self.assertEqual(webhook[1:6], ["github", "github.com", "acme/api", "412", "fix: retry the webhook when the signature clock drifts"])
@@ -83,7 +83,7 @@ class Helper(unittest.TestCase):
         forges = rows(out, "forge")
         self.assertEqual(forges[0][:4], ["forge", "github", "-", "missing"])
         self.assertEqual(forges[1][:4], ["forge", "gitlab", mock.GL_HOST, "logged-out"])
-        self.assertEqual(rows(out, "pr"), [])
+        self.assertEqual([r for r in rows(out, "pr") if r[1] != "azure"], [])
         self.assertNotIn("graphql", self.calls())
 
     def test_a_failing_host_is_reported_and_the_other_forge_still_lists(self):
@@ -92,7 +92,72 @@ class Helper(unittest.TestCase):
         github = rows(out, "forge")[0]
         self.assertEqual(github[:4], ["forge", "github", "github.com", "error"])
         self.assertTrue(github[5])
-        self.assertEqual(len(rows(out, "pr")), len(mock.GL_MRS))
+        self.assertEqual(len(rows(out, "pr")), len(mock.GL_MRS) + len(mock.AZ_PRS))
+
+    def test_azure_devops_lists_my_prs_in_every_organization(self):
+        out = self.run_helper("list")
+        self.assertIn(["forge", "azure", "dev.azure.com", "ok", "Mock User", ""], rows(out, "forge"))
+        by_url = {r[6]: r for r in rows(out, "pr") if r[1] == "azure"}
+        self.assertEqual(len(by_url), len(mock.AZ_PRS))
+        ledger = by_url["https://dev.azure.com/contoso/Payments/_git/ledger/pullrequest/3107"]
+        self.assertEqual(ledger[1:6], ["azure", "dev.azure.com", "contoso/Payments/ledger", "3107", "fix: round the ledger totals before export"])
+        self.assertEqual(ledger[7:11], ["0", "fail", "required", "0"])
+        self.assertRegex(ledger[11], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        self.assertEqual(ledger[13], "ledger-rounding")
+        offline = by_url["https://dev.azure.com/contoso/Mobile%20App/_git/app/pullrequest/842"]
+        self.assertEqual(offline[3], "contoso/Mobile App/app")
+        self.assertEqual(offline[8:10], ["pass", "approved"])
+        self.assertEqual(by_url["https://dev.azure.com/fabrikam/Ops/_git/pipelines/pullrequest/57"][8:10], ["pending", "required"])
+        self.assertEqual(by_url["https://dev.azure.com/contoso/Payments/_git/ledger/pullrequest/3099"][7:10], ["1", "none", "none"])
+        upload = by_url["https://dev.azure.com/fabrikam/Ops/_git/pipelines/pullrequest/55"]
+        self.assertEqual(upload[9:11], ["changes", "1"])
+
+    def test_azure_devops_asks_once_per_organization_and_remembers_who_i_am(self):
+        self.run_helper("list")
+        first = self.calls()
+        self.assertEqual(first.count("/_apis/git/pullrequests?"), len(mock.AZ_ORGS))
+        self.assertEqual(first.count("/_apis/connectionData"), len(mock.AZ_ORGS))
+        self.assertNotIn("token", first.lower())
+        self.run_helper("list")
+        second = self.calls()[len(first):]
+        self.assertEqual(second.count("/_apis/git/pullrequests?"), len(mock.AZ_ORGS))
+        self.assertEqual(second.count("/_apis/connectionData"), 0)
+
+    def test_azure_devops_without_az_or_logged_out_is_a_state(self):
+        os.remove(os.path.join(self.bin, "az"))
+        out = self.run_helper("list")
+        self.assertIn(["forge", "azure", "-", "missing", "", "az is not installed"], rows(out, "forge"))
+        self.tools("az")
+        mock.scenario(self.forge, "az-logged-out")
+        out = self.run_helper("list")
+        self.assertIn(["forge", "azure", "dev.azure.com", "logged-out", "", "az login"], rows(out, "forge"))
+        self.assertEqual([r for r in rows(out, "pr") if r[1] == "azure"], [])
+
+    def test_a_failing_azure_organization_does_not_hide_the_others(self):
+        os.remove(os.path.join(self.forge, "az-fabrikam-prs.json"))
+        out = self.run_helper("list")
+        forges = rows(out, "forge")
+        self.assertIn(["forge", "azure", "dev.azure.com", "ok", "Mock User", ""], forges)
+        failed = [f for f in forges if f[1] == "azure" and f[3] == "error"]
+        self.assertEqual([f[2] for f in failed], ["dev.azure.com/fabrikam"])
+        orgs = {r[3].split("/")[0] for r in rows(out, "pr") if r[1] == "azure"}
+        self.assertEqual(orgs, {"contoso"})
+
+    def test_an_azure_pr_names_the_local_clone_of_its_repository(self):
+        env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION}
+        clones = {
+            "app": "https://contoso@dev.azure.com/contoso/Mobile%20App/_git/app",
+            "pipelines": "git@ssh.dev.azure.com:v3/fabrikam/Ops/pipelines",
+        }
+        for name, remote in clones.items():
+            path = os.path.join(self.root, "src", name)
+            os.makedirs(path)
+            subprocess.run(["git", "init", "-q", path], check=True, env=env)
+            subprocess.run(["git", "-C", path, "remote", "add", "origin", remote], check=True, env=env)
+        out = self.run_helper("list", "--", *(os.path.join(self.root, "src", n) for n in clones))
+        paths = {r[6]: r[14] for r in rows(out, "pr")}
+        self.assertEqual(paths["https://dev.azure.com/contoso/Mobile%20App/_git/app/pullrequest/842"], os.path.join(self.root, "src", "app"))
+        self.assertEqual(paths["https://dev.azure.com/fabrikam/Ops/_git/pipelines/pullrequest/57"], os.path.join(self.root, "src", "pipelines"))
 
     def test_list_keeps_a_cache_that_cached_reads_without_asking_a_forge(self):
         self.assertEqual(self.run_helper("list", "--cached"), "")

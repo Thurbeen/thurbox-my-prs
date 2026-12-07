@@ -60,6 +60,52 @@ GL_MRS = [
     gl_mr(GL_HOST, "platform/docs", 57, "Draft: the on-call handbook", ago(days=14), None, False, "DRAFT_STATUS", draft=True, branch="oncall"),
 ]
 
+AZ_USER = "00000000-0000-4000-8000-000000000001"
+AZ_ORGS = ["contoso", "fabrikam"]
+
+
+def az_pr(org, project, repo, number, title, created, policy=(), votes=(), draft=False, conflict=False, branch="feat"):
+    return {
+        "pullRequestId": number,
+        "title": title,
+        "isDraft": draft,
+        "creationDate": created.replace("Z", ".1234567Z"),
+        "sourceRefName": "refs/heads/" + branch,
+        "mergeStatus": "conflicts" if conflict else "succeeded",
+        "createdBy": {"id": AZ_USER, "displayName": "Mock User"},
+        "reviewers": [{"vote": vote, "isRequired": required} for vote, required in votes],
+        "repository": {"name": repo, "project": {"id": f"{org}-{project}-id".replace(" ", "-"), "name": project}},
+        "_policy": list(policy),
+        "_org": org,
+    }
+
+
+AZ_PRS = [
+    az_pr("contoso", "Payments", "ledger", 3107, "fix: round the ledger totals before export", ago(hours=7), ["rejected", "approved"], [(0, True)], branch="ledger-rounding"),
+    az_pr("contoso", "Mobile App", "app", 842, "feat: offline mode for the receipt list", ago(days=1, hours=5), ["approved"], [(10, True), (0, False)], branch="offline-receipts"),
+    az_pr("fabrikam", "Ops", "pipelines", 57, "chore: cache the build agents' tool directory", ago(hours=3), ["running", "approved"], [(0, True)], branch="agent-cache"),
+    az_pr("contoso", "Payments", "ledger", 3099, "feat: multi-currency settlement", ago(days=4), [], [], draft=True, branch="multi-currency"),
+    az_pr("fabrikam", "Ops", "pipelines", 55, "fix: retry the artifact upload", ago(days=2), ["approved"], [(-5, True)], conflict=True, branch="upload-retry"),
+]
+
+
+def az_fixtures(root, prs, logged_in=True, extension=True):
+    for name in os.listdir(root):
+        if name.startswith("az-"):
+            os.remove(os.path.join(root, name))
+    if logged_in:
+        write(root, "az-account.json", {"user": {"name": "mock-user@example.invalid", "type": "user"}})
+    write(root, "az-profile.json", {"id": AZ_USER, "displayName": "Mock User"})
+    write(root, "az-accounts.json", {"count": len(AZ_ORGS), "value": [{"accountName": org} for org in AZ_ORGS]})
+    for org in AZ_ORGS:
+        write(root, f"az-{org}-me.json", {"authenticatedUser": {"id": AZ_USER}})
+        mine = [{k: v for k, v in pr.items() if not k.startswith("_")} for pr in prs if pr["_org"] == org]
+        write(root, f"az-{org}-prs.json", {"count": len(mine), "value": mine})
+        for pr in prs:
+            if pr["_org"] == org:
+                value = [{"status": status} for status in pr["_policy"]]
+                write(root, f"az-{org}-policy-{pr['pullRequestId']}.json", {"count": len(value), "value": value})
+
 
 def write(root, name, value):
     with open(os.path.join(root, name), "w") as f:
@@ -78,6 +124,7 @@ def scenario(root, name):
     write(root, "glab-hosts.json", gl_out if name == "glab-logged-out" else gl_ok)
     write(root, "gh-github.com.json", {"data": {"viewer": {"login": "mock-user"}, "search": {"issueCount": len(prs), "nodes": prs}}})
     write(root, f"glab-{GL_HOST}.json", {"data": {"currentUser": {"username": "mock-user", "authoredMergeRequests": {"nodes": mrs}}}})
+    az_fixtures(root, [] if name == "empty" else AZ_PRS, logged_in=name not in ("az-logged-out", "glab-logged-out"))
 
 
 if __name__ == "__main__":

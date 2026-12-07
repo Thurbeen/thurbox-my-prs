@@ -1,11 +1,11 @@
 name = "my-prs"
-description = "The open pull requests and merge requests you authored, on every GitHub and GitLab host gh and glab are logged into"
-version = "v0.1.0"
+description = "The open pull requests and merge requests you authored, on every GitHub, GitLab and Azure DevOps account gh, glab and az are logged into"
+version = "v0.2.0"
 requires_thurbox = ">=3.40.0"
 pane = { source = "plugins/60_my_prs.lua", path = "mods/60_my_prs.lua" }
 
 [gallery]
-media = "https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.1.0/demo.gif"
+media = "https://github.com/Thurbeen/thurbox-my-prs/releases/download/v0.2.0/demo.gif"
 media_alt = "My PRs: a thin column right of the agent pane, listing open pull requests and merge requests by what each waits on, with CI and review glyphs, repository, number, title and age; the pointer marks a row, v shows cards, g groups them by repository, and at 40 columns every row keeps its glyphs and age"
 platforms = ["Linux", "macOS"]
-notes = "Keys: F3 or the PRs pill shows or hides the column; in it j/k, enter, y, s, g, v and r. Declares two capabilities, run (gh, glab, git and python3) and sessions (s). Needs a layout column (see the README) and thurbox 3.40.0 or later."
+notes = "Keys: F3 or the PRs pill shows or hides the column; in it j/k, enter, y, s, g, v and r. Declares two capabilities, run (gh, glab, az, git and python3) and sessions (s). Needs a layout column (see the README) and thurbox 3.40.0 or later."

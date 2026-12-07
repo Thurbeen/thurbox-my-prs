@@ -36,7 +36,7 @@ mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME"
 FAKES="$ROOT/fakes"
 export FAKE_FORGE="$ROOT/forge" OPENED="$ROOT/opened" CLIPBOARD="$ROOT/clipboard"
 mkdir -p "$FAKES"
-cp "$HERE"/tests/fakes/gh "$HERE"/tests/fakes/glab "$FAKES"/
+cp "$HERE"/tests/fakes/gh "$HERE"/tests/fakes/glab "$HERE"/tests/fakes/az "$FAKES"/
 printf '#!/bin/sh\nprintf "%%s\\n" "$1" >> "%s"\n' "$OPENED" >"$FAKES/xdg-open"
 printf '#!/bin/sh\ncat > "%s"\n' "$CLIPBOARD" >"$FAKES/wl-copy"
 cp "$FAKES/xdg-open" "$FAKES/open"
@@ -50,7 +50,7 @@ IFS=: read -ra DIRS <<<"$PATH"
 for dir in "${DIRS[@]}"; do
   for tool in "$dir"/*; do
     name="${tool##*/}"
-    case "$name" in gh | glab | xdg-open | open | wl-copy | xclip | xsel | pbcopy) continue ;; esac
+    case "$name" in gh | glab | az | xdg-open | open | wl-copy | xclip | xsel | pbcopy) continue ;; esac
     [ -x "$tool" ] && [ ! -e "$TOOLS/$name" ] && ln -s "$tool" "$TOOLS/$name"
   done
 done
